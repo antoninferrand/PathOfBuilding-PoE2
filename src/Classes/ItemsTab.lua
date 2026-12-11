@@ -492,7 +492,8 @@ holding Shift will put it in the second.]])
 		if not self.controls.displayItemVariant:IsShown() and not self.controls.displayItemBaseVariant:IsShown() then
 			return 0
 		end
-		return (28 +
+		return (4 +
+			(self.displayItem.variantList and 24 or 0) +
 			(self.displayItem.baseList and 24 or 0) +
 			(self.displayItem.hasAltVariant and 24 or 0) +
 			(self.displayItem.hasAltVariant2 and 24 or 0) +
@@ -619,6 +620,9 @@ holding Shift will put it in the second.]])
 		self.displayItem:UpdateRunes()
 		self.displayItem:BuildAndParseRaw()
 		self:UpdateRuneControls()
+		if self.displayItem.crafted then
+			self:UpdateAffixControls()
+		end
 		self:UpdateDisplayItemTooltip()
 	end)
 	self.controls.displayItemSocketRuneEdit.shown = self.controls.displayItemSocketRune
@@ -733,7 +737,7 @@ holding Shift will put it in the second.]])
 			self:UpdateDisplayItemTooltip()
 		end)
 	self.controls.displayItemCatalyst.shown = function()
-		return self.displayItem and (self.displayItem.crafted or self.displayItem.hasModTags) and (self.displayItem.base.type == "Amulet" or self.displayItem.base.type == "Ring")
+		return self.displayItem and (self.displayItem.crafted or self.displayItem.hasModTags) and (self.displayItem.canHaveCatalyst or self.displayItem.base.type == "Amulet" or self.displayItem.base.type == "Ring" or self.displayItem.base.type == "Jewel")
 	end
 	self.controls.displayItemCatalystQualityEdit = new("EditControl"):EditControl({ "LEFT", self.controls.displayItemCatalyst, "RIGHT" }, { 2, 0, 60, 20 }, nil, nil, "%D", 2, function(buf)
 		self.displayItem.catalystQuality = tonumber(buf)
@@ -802,7 +806,7 @@ holding Shift will put it in the second.]])
 		end
 		drop.tooltipFunc = function(tooltip, mode, index, value)
 			tooltip:Clear()
-			if value.lines and value.lines[1] ~= "None" then
+			if value and value.lines and value.lines[1] ~= "None" then
 				tooltip:AddLine(16, "^7" .. value.name)
 
 				if value.limit then
@@ -812,8 +816,29 @@ holding Shift will put it in the second.]])
 				if value.req > 1 then
 					tooltip:AddLine(14, "^7" .. s_format("Requires: Level %d", value.req))
 				end
-				for _, line in ipairs(value.lines) do
-					tooltip:AddLine(14, colorCodes.MAGIC .. line)
+				local lineIndex = 1
+				while lineIndex <= #value.modLines do
+					-- Match item parsing: retry unsupported text with its continuation line.
+					local modLine = value.modLines[lineIndex]
+					local line = modLine.line:match("^%s*(.-)%s*$")
+					local modList, extra = modLib.parseMod(line)
+					local lineCount = 1
+					local nextModLine = value.modLines[lineIndex + 1]
+					if (not modList or extra) and nextModLine then
+						if modLine.bonded == nextModLine.bonded then
+							local nextLine = nextModLine.line:match("^%s*(.-)%s*$")
+							local combinedMods, combinedExtra = modLib.parseMod(line .. " " .. nextLine, true)
+							if combinedMods and not combinedExtra then
+								modList, extra = combinedMods, combinedExtra
+								lineCount = 2
+							end
+						end
+					end
+					local colour = (modList and not extra) and colorCodes.MAGIC or colorCodes.UNSUPPORTED
+					for index = lineIndex, lineIndex + lineCount - 1 do
+						tooltip:AddLine(14, colour .. value.lines[index])
+					end
+					lineIndex = lineIndex + lineCount
 				end
 				-- Adding Comparison
 				local compLines = { type = "Rune" }
@@ -847,7 +872,7 @@ holding Shift will put it in the second.]])
 	self.controls.craftingSorting.shown = craftingSortingShown
 
 	-- Section: Affix Selection
-	local maxModCount = 9
+	local maxModCount = 12
 	self.controls.displayItemSectionAffix = new("Control"):Control({ "TOPLEFT", self.controls.displayItemSectionCraftingSort, "BOTTOMLEFT" }, { 0, 0, 0, function()
 		if not self.displayItem or not self.displayItem.crafted then
 			return 0
@@ -2223,18 +2248,21 @@ function ItemsTabClass:UpdateAffixControls()
 	self:UpdateCustomControls()
 end
 
-runeModLines = { { name = "None", label = "None", lines = { "None" }, mods = { }, req = 1, order = -1, slot = "None", group = -1, isSocketBound = false } }
+runeModLines = { { name = "None", label = "None", lines = { "None" }, modLines = { }, mods = { }, req = 1, order = -1, slot = "None", group = -1, isSocketBound = false } }
 for name, runeMods in pairs(data.itemMods.Runes) do
 	-- Some runes have multiple mod lines; insert each as separate entry
 	for slotType, runeMod in pairs(runeMods) do
 		-- Bonded stats are stored separately for calculation, but remain part of the
 		-- visible rune description and are prefixed only at this presentation boundary.
 		local lines = { }
+		local modLines = { }
 		for _, line in ipairs(runeMod) do
 			t_insert(lines, line)
+			t_insert(modLines, { line = line, bonded = false })
 		end
 		for _, line in ipairs(runeMod.bonded or { }) do
 			t_insert(lines, "Bonded: " .. line)
+			t_insert(modLines, { line = line, bonded = true })
 		end
 		local mods = { }
 		for _, line in ipairs(runeMod) do
@@ -2244,7 +2272,7 @@ for name, runeMods in pairs(data.itemMods.Runes) do
 			end
 		end
 		local order = (runeMod.statOrder and runeMod.statOrder[1]) or (runeMod.bonded and runeMod.bonded.statOrder and runeMod.bonded.statOrder[1]) or 0
-		t_insert(runeModLines, { name = name, label = runeMod[1], lines = lines, mods = mods, req = runeMod.levelReq, order = order, slot = slotType, type = runeMod.type, group = #lines, isSocketBound = runeMod.isSocketBound, localMod = runeMod.localMod, limit = runeMod.limit, canSocketInChakraSlots = runeMod.canSocketInChakraSlots, canSocketInUniqueItems = runeMod.canSocketInUniqueItems, canSocketInJewellery = runeMod.canSocketInJewellery })
+		t_insert(runeModLines, { name = name, label = runeMod[1], lines = lines, modLines = modLines, mods = mods, req = runeMod.levelReq, order = order, slot = slotType, type = runeMod.type, group = #lines, isSocketBound = runeMod.isSocketBound, localMod = runeMod.localMod, limit = runeMod.limit, canSocketInChakraSlots = runeMod.canSocketInChakraSlots, canSocketInUniqueItems = runeMod.canSocketInUniqueItems, canSocketInJewellery = runeMod.canSocketInJewellery })
 	end
 end
 table.sort(runeModLines, function(a, b)
@@ -2280,12 +2308,14 @@ function ItemsTabClass:GetValidRunesForItem(item)
 			if not addedRune then
 				addedRune = copyTable(rune, true)
 				addedRune.lines = { }
+				addedRune.modLines = { }
 				t_insert(runes, addedRune)
 				addedRunes[rune.name] = addedRune
 			end
 			addedRune.label = addedRune.label or rune.label
-			for _, line in ipairs(rune.lines) do
+			for index, line in ipairs(rune.lines) do
 				t_insert(addedRune.lines, line)
+				t_insert(addedRune.modLines, rune.modLines[index])
 			end
 		end
 	end
@@ -2672,18 +2702,20 @@ function ItemsTabClass:IsItemValidForSlot(item, slotName, itemSet, flagState)
 		local weapon1Sel = itemSet[slotName == "Weapon 2" and "Weapon 1" or "Weapon 1 Swap"].selItemId or 0
 		local weapon1Base = self.items[weapon1Sel] and self.items[weapon1Sel].base or "Unarmed"
 		-- Calcs tab isn't loaded yet when the items tab gets loaded, so assume we have Giant's Blood until proven wrong
-		local giantsBlood, instrumentsOfPower, lordOfTheWilds = true, true, true
+		local giantsBlood, instrumentsOfPower, lordOfTheWilds, arcaneArchery = true, true, true, true
 		if flagState then
 			giantsBlood = flagState.giantsBlood
 			instrumentsOfPower = flagState.instrumentsOfPower
 			lordOfTheWilds = flagState.lordOfTheWilds
+			arcaneArchery = flagState.arcaneArchery
 		elseif self.build.calcsTab and self.build.calcsTab.mainEnv then
 			giantsBlood = self.build.calcsTab.mainEnv.modDB:Flag(nil, "GiantsBlood")
 			instrumentsOfPower = self.build.calcsTab.mainEnv.modDB:Flag(nil, "InstrumentsOfPower")
 			lordOfTheWilds = self.build.calcsTab.mainEnv.modDB:Flag(nil, "LordOfTheWilds")
+			arcaneArchery = self.build.calcsTab.mainEnv.modDB:Flag(nil, "ArcaneArchery")
 		end
 		if weapon1Base.type == "Bow" then
-			return item.type == "Quiver"
+			return item.type == "Quiver" or (arcaneArchery and item.type == "Wand")
 		elseif weapon1Base.type == "Talisman" and lordOfTheWilds then
 			return item.type == "Sceptre" and item.rarity ~= "UNIQUE" and item.rarity ~= "RELIC"
 		elseif weapon1Base.type == "Staff" and instrumentsOfPower then
@@ -2802,21 +2834,24 @@ function ItemsTabClass:CraftItem()
 		return item
 	end
 	controls.rarityLabel = new("LabelControl"):LabelControl({ "TOPRIGHT", nil, "TOPLEFT" }, { 50, 20, 0, 16 }, "^7Rarity:")
-	controls.rarity = new("DropDownControl"):DropDownControl(nil, { -80, 20, 100, 18 }, rarityDropList)
+	controls.rarity = new("DropDownControl"):DropDownControl({ "TOPLEFT", nil, "TOPLEFT" }, { 55, 20, 100, 18 }, rarityDropList)
 	controls.rarity.selIndex = self.lastCraftRaritySel or 3
-	controls.title = new("EditControl"):EditControl(nil, { 70, 20, 190, 18 }, "", "Name")
+	controls.title = new("EditControl"):EditControl({ "TOPLEFT", nil, "TOPLEFT" }, { 160, 20, 320, 18 }, "", "Name")
 	controls.title.shown = function()
 		return controls.rarity.selIndex >= 3
 	end
 	controls.typeLabel = new("LabelControl"):LabelControl({ "TOPRIGHT", nil, "TOPLEFT" }, { 50, 45, 0, 16 }, "^7Type:")
-	controls.type = new("DropDownControl"):DropDownControl({ "TOPLEFT", nil, "TOPLEFT" }, { 55, 45, 295, 18 }, self.build.data.itemBaseTypeList, function(index, value)
+	controls.type = new("DropDownControl"):DropDownControl({ "TOPLEFT", nil, "TOPLEFT" }, { 55, 45, 425, 18 }, self.build.data.itemBaseTypeList, function(index, value)
 		controls.base.list = self.build.data.itemBaseLists[self.build.data.itemBaseTypeList[index]]
 		controls.base.selIndex = 1
+		controls.base:CheckDroppedWidth(true)
 	end)
 	controls.type.selIndex = self.lastCraftTypeSel or 1
-	controls.baseLabel = new("LabelControl"):LabelControl({ "TOPRIGHT", nil, "TOPLEFT" }, { 50, 70, 0, 16 }, "Base:")
-	controls.base = new("DropDownControl"):DropDownControl({ "TOPLEFT", nil, "TOPLEFT" }, { 55, 70, 200, 18 }, self.build.data.itemBaseLists[self.build.data.itemBaseTypeList[controls.type.selIndex]])
+	controls.baseLabel = new("LabelControl"):LabelControl({ "TOPRIGHT", nil, "TOPLEFT" }, { 50, 70, 0, 16 }, "^7Base:")
+	controls.base = new("DropDownControl"):DropDownControl({ "TOPLEFT", nil, "TOPLEFT" }, { 55, 70, 425, 18 }, self.build.data.itemBaseLists[self.build.data.itemBaseTypeList[controls.type.selIndex]])
 	controls.base.selIndex = self.lastCraftBaseSel or 1
+	controls.base.maxDroppedWidth = 700
+	controls.base:CheckDroppedWidth(true)
 	controls.base.tooltipFunc = function(tooltip, mode, index, value)
 		tooltip:Clear()
 		if mode ~= "OUT" then
@@ -2837,7 +2872,7 @@ function ItemsTabClass:CraftItem()
 	controls.cancel = new("ButtonControl"):ButtonControl(nil, { 45, 100, 80, 20 }, "Cancel", function()
 		main:ClosePopup()
 	end)
-	main:OpenPopup(370, 130, "Craft Item", controls)
+	main:OpenPopup(500, 130, "Craft Item", controls)
 end
 
 -- Opens the item text editor popup
@@ -3938,7 +3973,16 @@ function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth)
 			tooltip:AddLine(fontSizeBig, "^x7F7F7FRequires Class "..(self.build.spec.curClassName == item.classRestriction and colorCodes.POSITIVE or colorCodes.NEGATIVE)..item.classRestriction, "FONTIN SC")
 		end
 		if item.jewelRadiusLabel then
-			tooltip:AddLine(fontSizeBig, "^x7F7F7FRadius: ^7"..item.jewelRadiusLabel, "FONTIN SC")
+			local radiusLine = "^x7F7F7FRadius: ^7"..item.jewelRadiusLabel
+			if item.base and item.base.subType == "Radius"
+				and item.rarity ~= "UNIQUE" and item.rarity ~= "RELIC"
+				and self.build.calcsTab and self.build.calcsTab.mainEnv and self.build.calcsTab.mainEnv.modDB then
+				local upgradePct = self.build.calcsTab.mainEnv.modDB:Sum("INC", nil, "NonUniqueTimeLostJewelRadius")
+				if upgradePct > 0 then
+					radiusLine = radiusLine .. " ^x7F7F7F(+"..upgradePct.."% from tree)"
+				end
+			end
+			tooltip:AddLine(fontSizeBig, radiusLine, "FONTIN SC")
 		end
 		if item.jewelRadiusData and slot and item.jewelRadiusData[slot.nodeId] then
 			local radiusData = item.jewelRadiusData[slot.nodeId]
@@ -4100,7 +4144,7 @@ function ItemsTabClass:AddItemTooltip(tooltip, item, slot, dbMode, maxWidth)
 			tooltip:AddSeparator(10)
 		end
 		if item.mirrored then
-			tooltip:AddLine(fontSizeBig, colorCodes.NEGATIVE.."Mirrored", "FONTIN SC")
+			tooltip:AddLine(fontSizeBig, colorCodes.MAGIC.."Mirrored", "FONTIN SC")
 		end
 		if item.sanctified then
 			tooltip:AddLine(fontSizeBig, colorCodes.FRACTURED.."Sanctified", "FONTIN SC")

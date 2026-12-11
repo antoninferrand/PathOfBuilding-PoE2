@@ -852,6 +852,24 @@ describe("TestSkills", function()
 		assert.True(baseLeapSlamHit < build.calcsTab.mainOutput.AverageDamage)
 	end)
 
+	it("Inspiring Ally does not tag the player's skill as creating a companion", function()
+		build.itemsTab:CreateDisplayItemFromRaw([[
+			New Item
+			Fanatic Greathammer
+			Quality: 0
+		]])
+		build.itemsTab:AddDisplayItem()
+		build.skillsTab:PasteSocketGroup("Leap Slam 20/0  1")
+		build.configTab.input.customMods = "Increases and Reductions to Companion Damage also apply to you"
+		build.configTab:BuildModList()
+		runCallback("OnFrame")
+
+		local mainSkill = build.calcsTab.mainEnv.player.mainSkill
+		assert.are.equals("Leap Slam", mainSkill.activeEffect.grantedEffect.name)
+		-- Passes that reuse the skill (accelerated misc calculator, full DPS) would otherwise see Condition:HaveCompanion
+		assert.is_nil(mainSkill.skillTypes[SkillType.CreatesCompanion])
+	end)
+
 	it("Test stacking persistent buff supports of same category", function()
 		build.skillsTab:PasteSocketGroup("Arctic Armour 20/0  1\nClarity I 1/0  1")
 		build.skillsTab:PasteSocketGroup("Time of Need 20/0  1\nClarity II 1/0  1")
@@ -909,6 +927,77 @@ describe("TestSkills", function()
 		assert.are.equals(warcryFirstDps, supportFirstDps)
 	end)
 
+	it("support-granted active skills inherit from the supported skill regardless of meta gem order", function()
+		local expectedDamage
+		for _, socketGroupText in ipairs({
+			"Cast on Critical 10/0  1\nDespair 20/0  1\nDoedre's Undoing 1/0  1",
+			"Despair 20/0  1\nCast on Critical 10/0  1\nDoedre's Undoing 1/0  1",
+			"Doedre's Undoing 1/0  1\nCast on Critical 10/0  1\nDespair 20/0  1",
+		}) do
+			newBuild()
+			build.skillsTab:PasteSocketGroup(socketGroupText)
+			local socketGroup = build.skillsTab.socketGroupList[#build.skillsTab.socketGroupList]
+			recalculate()
+			local darkConsequences = selectActiveSkillById(socketGroup, "ChaosFrogExplosionPlayer")
+			assert.is_not_nil(darkConsequences)
+			assert.are.equals(20, darkConsequences.activeEffect.level)
+			assert.are.equals(20, build.calcsTab.mainOutput.GemLevel)
+			assert.are.equals(20, build.calcsTab.calcsOutput.GemLevel)
+			local baseDamage = build.calcsTab.mainOutput.AverageDamage
+			assert.True(baseDamage > 0)
+			expectedDamage = expectedDamage or baseDamage
+			assert.are.equals(expectedDamage, baseDamage)
+
+			-- Inherit the curse's final level, including supports and global bonuses,
+			-- without adding the support gem's own matching chaos level bonus again.
+			newBuild()
+			build.skillsTab:PasteSocketGroup(socketGroupText .. "\nChaos Mastery 1/0  1")
+			socketGroup = build.skillsTab.socketGroupList[#build.skillsTab.socketGroupList]
+			build.configTab.input.customMods = "+2 to Level of all Chaos Skills"
+			build.configTab:BuildModList()
+			recalculate()
+			darkConsequences = selectActiveSkillById(socketGroup, "ChaosFrogExplosionPlayer")
+			assert.are.equals(23, darkConsequences.activeEffect.level)
+			assert.are.equals(23, build.calcsTab.mainOutput.GemLevel)
+			assert.are.equals(23, build.calcsTab.calcsOutput.GemLevel)
+			assert.True(build.calcsTab.mainOutput.AverageDamage > baseDamage)
+
+			local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+			assert.are.equals(23, calcBase.GemLevel)
+			assert.are.equals(23, calcFunc().GemLevel)
+		end
+	end)
+
+	it("support-granted active skills inherit tree gem levels from the linked skill", function()
+		build.skillsTab:PasteSocketGroup("Despair 20/0  1\nDoedre's Undoing 1/0  1")
+		local socketGroup = build.skillsTab.socketGroupList[#build.skillsTab.socketGroupList]
+		recalculate()
+		local darkConsequences = selectActiveSkillById(socketGroup, "ChaosFrogExplosionPlayer")
+		assert.is_not_nil(darkConsequences)
+		assert.are.equals(20, darkConsequences.activeEffect.level)
+		assert.are.equals(20, build.calcsTab.mainOutput.GemLevel)
+		local baseDamage = build.calcsTab.mainOutput.AverageDamage
+
+		local chaosMasteryNode = build.spec.nodes[63074]
+		assert.are.equals("Dark Entries", chaosMasteryNode.dn)
+		assert.are.equals("+1 to Level of all Chaos Skills", chaosMasteryNode.sd[1])
+		chaosMasteryNode.alloc = true
+		build.spec.allocNodes[chaosMasteryNode.id] = chaosMasteryNode
+		recalculate()
+
+		darkConsequences = selectActiveSkillById(socketGroup, "ChaosFrogExplosionPlayer")
+		-- the support gem also matches "all Chaos Skills", but its own gem level modifiers
+		-- must not stack on top of the level inherited from Despair
+		assert.are.equals(21, darkConsequences.activeEffect.level)
+		assert.are.equals(21, build.calcsTab.mainOutput.GemLevel)
+		assert.True(build.calcsTab.mainOutput.AverageDamage > baseDamage)
+
+		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+		local withoutNode = calcFunc({ removeNodes = { [chaosMasteryNode] = true } })
+		assert.are.equals(21, calcBase.GemLevel)
+		assert.are.equals(20, withoutNode.GemLevel)
+		assert.True(withoutNode.AverageDamage < calcBase.AverageDamage)
+	end)
 	it("Flame Breath attack speed scales DPS and is not capped by its channel cooldown", function()
 		build.itemsTab:CreateDisplayItemFromRaw([[
 			New Item
@@ -2093,6 +2182,24 @@ describe("TestSkills", function()
 		assert.True(build.calcsTab.calcsOutput.TotalDPS > basePinnacleDamage)
 	end)
 
+	it("Test Pinnacle of Power granted by Adonia's Ego", function()
+		build.itemsTab:CreateDisplayItemFromRaw("Rarity: Unique\nAdonia's Ego\nSiphoning Wand\nImplicits: 0\nGrants Skill: Pinnacle of Power\n")
+		build.itemsTab:AddDisplayItem()
+		runCallback("OnFrame")
+
+		local pinnacle
+		for _, group in ipairs(build.skillsTab.socketGroupList) do
+			for _, gem in ipairs(group.gemList) do
+				if gem.nameSpec == "Pinnacle of Power" then
+					pinnacle = gem
+				end
+			end
+		end
+		assert.is_not_nil(pinnacle)
+		assert.are.equals(20, pinnacle.level)
+		assert.is_not_nil(build.calcsTab.mainOutput)
+	end)
+
 	it("Flame Wall Projectile Buff", function()
 		build.skillsTab:PasteSocketGroup("Flame Wall 20/0  1")
 
@@ -2228,5 +2335,57 @@ describe("TestSkills", function()
 		local noParrySpellDmg = build.calcsTab.mainOutput.AverageDamage
 		assert.equals(withParrySpellDmg, noParrySpellDmg, "Parry should not affect spell damage")
 	end)
-	
+	it("deals no damage when the support is not attached to a curse", function()
+		build.skillsTab:PasteSocketGroup([[Weapon Set: Both
+Fireball 20/0  1
+Doedre's Undoing 1/0  1]])
+		runCallback("OnFrame")
+		selectActiveSkillById(build.skillsTab.socketGroupList[#build.skillsTab.socketGroupList], "ChaosFrogExplosionPlayer")
+		assert.are.equals(0, build.calcsTab.calcsOutput.TotalDPS)
+		assert.are.equals(0, build.calcsTab.calcsOutput.HitSpeed)
+	end)
+
+	it("deals damage when the support is attached to a curse", function()
+		build.skillsTab:PasteSocketGroup([[Weapon Set: Both
+Doedre's Undoing 1/0  1
+Elemental Weakness 20/0  1]])
+		runCallback("OnFrame")
+		selectActiveSkillById(build.skillsTab.socketGroupList[#build.skillsTab.socketGroupList], "ChaosFrogExplosionPlayer")
+		assert.True(build.calcsTab.calcsOutput.TotalDPS > 0)
+		assert.True(build.calcsTab.calcsOutput.HitSpeed > 0)
+	end)
+
+	it("Bitter Dead damage stat sets are affected by increased Spell Damage (issue #2567)", function()
+		build.skillsTab:PasteSocketGroup("Bitter Dead 20/0  1")
+		build.mainSocketGroup = 1
+
+		local function getDamage(statSetIndex, customMods)
+			build.skillsTab.socketGroupList[1].gemList[1].statSet = { BitterDeadPlayer = statSetIndex }
+			build.configTab.input.customMods = customMods
+			build.configTab:BuildModList()
+			build.buildFlag = true
+			runCallback("OnFrame")
+			local output = build.calcsTab.mainOutput
+			return output.AverageHit or 0, output.TotalDot or 0
+		end
+
+		-- Explosion and Core are spell hits, Rune is a spell damage over time
+		for _, case in ipairs({ { 2, "Explosion" }, { 3, "Core" }, { 4, "Rune" } }) do
+			local statSetIndex, label = case[1], case[2]
+			local baseHit, baseDot = getDamage(statSetIndex, "")
+			local statSet = build.calcsTab.mainEnv.player.mainSkill.activeEffect.statSet
+			assert.are.equals(label, statSet.statSet.label)
+			assert.is_true(statSet.skillFlags.spell)
+			assert.is_true(statSet.skillFlags.area)
+
+			local spellHit, spellDot = getDamage(statSetIndex, "100% increased Spell Damage")
+			if label == "Rune" then
+				assert.is_true(baseDot > 0)
+				assert.are.near(baseDot * 2, spellDot, 0.01)
+			else
+				assert.is_true(baseHit > 0)
+				assert.are.near(baseHit * 2, spellHit, 0.01)
+			end
+		end
+	end)
 end)

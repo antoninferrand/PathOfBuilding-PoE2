@@ -2287,6 +2287,8 @@ skills["BitterDeadPlayer"] = {
 			damageIncrementalEffectiveness = 0.0096000004559755,
 			statDescriptionScope = "bitter_dead_statset_1",
 			baseFlags = {
+				spell = true,
+				area = true,
 			},
 			constantStats = {
 				{ "movement_speed_+%_final_while_performing_action", -70 },
@@ -2357,6 +2359,8 @@ skills["BitterDeadPlayer"] = {
 			damageIncrementalEffectiveness = 0.0096000004559755,
 			statDescriptionScope = "bitter_dead_statset_2",
 			baseFlags = {
+				spell = true,
+				area = true,
 			},
 			constantStats = {
 				{ "movement_speed_+%_final_while_performing_action", -70 },
@@ -2427,6 +2431,8 @@ skills["BitterDeadPlayer"] = {
 			damageIncrementalEffectiveness = 0.0096000004559755,
 			statDescriptionScope = "bitter_dead_statset_3",
 			baseFlags = {
+				spell = true,
+				area = true,
 			},
 			constantStats = {
 				{ "movement_speed_+%_final_while_performing_action", -70 },
@@ -5776,7 +5782,7 @@ skills["EncaseInJadePlayer"] = {
 }
 skills["SupportEshsProwess"] = {
 	name = "Esh's Prowess",
-	description = "Supports Lightning skills that Hit targets, granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not support skills which do not have levels.",
+	description = "Supports Lightning Skills that Hit, granting them an additional level and causing them to only roll the minimum or maximum value for Lightning damage. Does not Support Skills which do not have levels.",
 	color = 4,
 	support = true,
 	requireSkillTypes = { SkillType.Lightning, SkillType.Damage, },
@@ -15490,11 +15496,6 @@ skills["SanguineRevelryPlayer"] = {
 			incrementalEffectiveness = 0.050000000745058,
 			damageIncrementalEffectiveness = 0.0089999996125698,
 			statDescriptionScope = "sanguine_revelry",
-			statMap = {
-				["sanguine_revelry_rage_gain_per_pickup"] = {
-					flag("Condition:CanGainRage", { type = "GlobalEffect", effectType = "Buff", effectName = "Sanguine Revelry" }),
-				},
-			},
 			baseFlags = {
 			},
 			constantStats = {
@@ -17787,7 +17788,7 @@ skills["StarbornOnslaughtPlayer"] = {
 }
 skills["SupportStyrnsFerocity"] = {
 	name = "Styrn's Ferocity",
-	description = "Supports Shield Skills that Hit enemies, causing those Hits to Crush their targets, additionally causing any Physical Damage Hits against those targets while Crushed to Break their Armour.",
+	description = "Supports Shield Skills that Hit, causing those Hits to Crush their targets, and Physical Hits against those targets while Crushed to Break their Armour.",
 	color = 4,
 	support = true,
 	requireSkillTypes = { SkillType.Attack, SkillType.Damage, SkillType.OR, SkillType.RequiresShield, SkillType.AND, },

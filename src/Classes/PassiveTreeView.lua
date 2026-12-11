@@ -139,20 +139,25 @@ local function compareJewelsEqual(a, b)
 end
 
 -- Returns the draw color for a node when compare overlay is active.
--- Handles diff coloring for allocated/unallocated, mastery changes, and jewel socket differences.
+-- Handles diff coloring for allocated/unallocated, weapon set changes, mastery changes, and jewel socket differences.
+-- Nodes without a difference are drawn white.
 ---@param node Node
 ---@param compareNode Node?
 ---@param spec PassiveSpec
 ---@param build Build
----@param nodeDefaultColor any
-function PassiveTreeViewClass:GetCompareNodeColor(node, compareNode, spec, build, nodeDefaultColor)
+function PassiveTreeViewClass:GetCompareNodeColor(node, compareNode, spec, build)
 	if not compareNode then
-		return nodeDefaultColor
+		return 1, 1, 1
 	end
 	if compareNode.alloc and not node.alloc then
+		-- Base has, current has not, color green (take these nodes to match)
 		return 0, 1, 0
 	elseif not compareNode.alloc and node.alloc then
+		-- Base has not, current has, color red (Remove nodes to match)
 		return 1, 0, 0
+	elseif compareNode.alloc and node.alloc and (node.allocMode or 0) ~= (compareNode.allocMode or 0) then
+		-- Both have, but in a different weapon set (or one has it outside of weapon sets)
+		return 0, 0, 1
 	elseif node.type == "Mastery" and compareNode.alloc and node.alloc and node.sd ~= compareNode.sd then
 		return 0, 0, 1
 	elseif node.type == "Socket" and compareNode.alloc and node.alloc then
@@ -163,7 +168,7 @@ function PassiveTreeViewClass:GetCompareNodeColor(node, compareNode, spec, build
 			return 0, 0, 1
 		end
 	end
-	return nodeDefaultColor
+	return 1, 1, 1
 end
 
 ---@param build Build
@@ -248,10 +253,16 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 		end
 	end
 
-	-- Ctrl-click to zoom
+	-- Ctrl + Shift + LMB/RMB allocates directly into weapon set 1 (L) or 2 (R), Ctrl + LMB/RMB zooms
+	local clickAllocMode
 	if treeClick and IsKeyDown("CTRL") then
-		self:Zoom(treeClick == "RIGHT" and -2 or 2, viewPort)
-		treeClick = nil
+		if IsKeyDown("SHIFT") then
+			clickAllocMode = treeClick == "RIGHT" and 2 or 1
+			treeClick = "LEFT"
+		else
+			self:Zoom(treeClick == "RIGHT" and -2 or 2, viewPort)
+			treeClick = nil
+		end
 	end
 
 	-- Clamp zoom offset
@@ -273,7 +284,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 			(y - offsetY) / scale
 	end
 
-	if IsKeyDown("SHIFT") then
+	if IsKeyDown("SHIFT") and not IsKeyDown("CTRL") then
 		-- Enable path tracing mode
 		self.traceMode = true
 		self.tracePath = self.tracePath or { }
@@ -422,6 +433,11 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 		return shouldBlock
 	end
 
+	-- Ascendancy nodes are always global, and their class switch popup can return early before the mode is restored
+	local prevAllocMode = spec.allocMode
+	if clickAllocMode and hoverNode and not hoverNode.ascendancyName then
+		spec.allocMode = clickAllocMode
+	end
 	if treeClick == "LEFT" then
 		if hoverNode then
 			-- User left-clicked on a node
@@ -536,7 +552,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 				if hoverNode.path and not shouldBlockGlobalNodeAllocation(hoverNode) then
 					-- Handle allocation of unallocated nodes
 					if hoverNode.isAttribute and not hotkeyPressed then
-						build.treeTab:ModifyAttributePopup(hoverNode)
+						build.treeTab:ModifyAttributePopup(hoverNode, spec.allocMode)
 					else
 						-- the odd conditional here is so the popup only calls AllocNode inside and to avoid duplicating some code
 						-- same flow for hotkey attribute and non attribute nodes
@@ -593,16 +609,10 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 			end
 		end
 	end
+	spec.allocMode = prevAllocMode
 
-	-- Draw the background artwork
-	local bg = tree:GetAssetByName("Background2")
-	if bg.width == 0 then
-		bg.width, bg.height = bg.handle:ImageSize()
-	end
-	if bg.width > 0 then
-		SetDrawColor(1, 1, 1, 1)
-		DrawImage(bg.handle, viewPort.x, viewPort.y, viewPort.width, viewPort.height, 0, 0, viewPort.width / 100, viewPort.height / 100)
-	end
+	-- Draw on the caller's sublayer so embedded views (e.g. breakdown node preview) aren't covered
+	main:DrawBackground(viewPort, true)
 
 	-- draw allocMode text
 	self:DrawAllocMode(spec.allocMode, viewPort)
@@ -1037,20 +1047,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 					end
 				end
 			else
-				if compareNode then
-					if compareNode.alloc and not node.alloc then
-						-- Base has, current has not, color green (take these nodes to match)
-						SetDrawColor(0, 1, 0)
-					elseif not compareNode.alloc and node.alloc then
-						-- Base has not, current has, color red (Remove nodes to match)
-						SetDrawColor(1, 0, 0)
-					else
-						-- Both have or both have not, use white
-						SetDrawColor(1, 1, 1)
-					end
-				else
-					SetDrawColor(1, 1, 1)
-				end
+				SetDrawColor(self:GetCompareNodeColor(node, compareNode, spec, build))
 			end
 		elseif launch.devModeAlt then
 			-- Debug display
@@ -1062,20 +1059,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 				SetDrawColor(0, 0, 0)
 			end
 		else
-			if compareNode then
-				if compareNode.alloc and not node.alloc then
-					-- Base has, current has not, color green (take these nodes to match)
-					SetDrawColor(0, 1, 0)
-				elseif not compareNode.alloc and node.alloc then
-					-- Base has not, current has, color red (Remove nodes to match)
-					SetDrawColor(1, 0, 0)
-				else
-					-- Both have or both have not, use white
-					SetDrawColor(1, 1, 1)
-				end
-			else
-				SetDrawColor(1, 1, 1)
-			end
+			SetDrawColor(self:GetCompareNodeColor(node, compareNode, spec, build))
 		end
 
 		-- Draw mastery effect artwork
@@ -1113,12 +1097,17 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 				self:DrawAsset(base, scrX, scrY, scale)
 			else
 
-				if not self.showHeatMap and not launch.devModeAlt and not node.alloc then
+				local shouldFadeOut = not self.showHeatMap
+					and not launch.devModeAlt
+					and not node.alloc
+					and not (node.name == hoverNode?.name)
+				if shouldFadeOut then
 					SetDrawColor(halfGray)
 				end
 
 				self:DrawAsset(base, scrX, scrY, scale)
-				if not self.showHeatMap and not launch.devModeAlt and not node.alloc then
+
+				if shouldFadeOut then
 					SetDrawColor(1, 1, 1, 1);
 				end
 			end
@@ -1154,8 +1143,10 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 							end
 						else
 							-- Jewel in socket is not Thread of Hope or similar
+							-- Use the increased radii instead of the base ones if the socketed jewel is upgraded
+							local isIncreased = jewel and spec:GetJewelRadiusIndex(jewel) ~= jewel.jewelRadiusIndex
 							for index, data in ipairs(build.data.jewelRadius) do
-								if hoverNode.nodesInRadius[index][node.id] then
+								if (not data.increased) == (not isIncreased) and hoverNode.nodesInRadius[index][node.id] then
 									-- Draw normal jewel radii
 									if data.inner == 0 then
 										SetDrawColor(data.col)
@@ -1277,8 +1268,9 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 	end
 
 	-- Draw ring overlays for jewel sockets
-	local function drawJewelRadius(jewel, scrX, scrY, tint)
-		local radData = build.data.jewelRadius[jewel.jewelRadiusIndex]
+	local function drawJewelRadius(jewel, scrX, scrY, tint, jewelSpec)
+		-- Use the spec the ring belongs to, so compared trees can differ (e.g. Baryanic Leylines)
+		local radData = build.data.jewelRadius[jewelSpec:GetJewelRadiusIndex(jewel)]
 		local outerSize = radData.outer * data.gameConstants["PassiveTreeJewelDistanceMultiplier"] * scale
 		local innerSize = radData.inner * data.gameConstants["PassiveTreeJewelDistanceMultiplier"] * scale * 1.06
 		SetDrawColor(tint[1], tint[2], tint[3], tint[4])
@@ -1306,8 +1298,8 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 				circle1 = tree:GetAssetByName("art/textures/interface/2d/2dart/uiimages/ingame/".. conqueror .."/".. conqueror .."passiveskillscreenjewelcircle1.dds")
 				circle2 = circle1
 			end
-			self:DrawImageRotated(circle1.handle, scrX, scrY, outerSize * 2, outerSize * 2, -0.7, unpack(circle1))
-			self:DrawImageRotated(circle2.handle, scrX, scrY, outerSize * 2, outerSize * 2, 0.7, unpack(circle2))
+			self:DrawImageRotated(circle1.handle, scrX, scrY, outerSize * 2, outerSize * 2, -0.7, circle1)
+			self:DrawImageRotated(circle2.handle, scrX, scrY, outerSize * 2, outerSize * 2, 0.7, circle2)
 		else
 			self:DrawImageRotated(self.jewelShadedOuterRing, scrX, scrY, outerSize * 2, outerSize * 2, -0.7)
 			self:DrawImageRotated(self.jewelShadedOuterRingFlipped, scrX, scrY, outerSize * 2, outerSize * 2, 0.7)
@@ -1315,6 +1307,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 			self:DrawImageRotated(self.jewelShadedInnerRingFlipped, scrX, scrY, innerSize * 2, innerSize * 2, 0.7)
 		end
 	end
+
 	SetDrawLayer(nil, 25)
 	for nodeId in pairs(tree.sockets) do
 		local node = spec.nodes[nodeId]
@@ -1326,6 +1319,9 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 			if node == hoverNode then
 				local effectiveJewel = jewel or cJewel
 				local isThreadOfHope = effectiveJewel and effectiveJewel.jewelRadiusLabel == "Variable"
+				-- Preview the increased radii instead of the base ones if the socketed jewel is upgraded
+				local jewelSpec = jewel and spec or self.compareSpec
+				local isIncreased = effectiveJewel and jewelSpec and jewelSpec:GetJewelRadiusIndex(effectiveJewel) ~= effectiveJewel.jewelRadiusIndex
 				for _, radData in ipairs(build.data.jewelRadius) do
 					local outerSize = radData.outer * data.gameConstants["PassiveTreeJewelDistanceMultiplier"] * scale
 					local innerSize = radData.inner * data.gameConstants["PassiveTreeJewelDistanceMultiplier"] * scale
@@ -1338,7 +1334,7 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 						end
 					else
 						-- Standard jewel: draw the full-disc radii (inner == 0)
-						if innerSize == 0 then
+						if innerSize == 0 and (not radData.increased) == (not isIncreased) then
 							SetDrawColor(radData.col)
 							DrawImage(self.ring, scrX - outerSize, scrY - outerSize, outerSize * 2, outerSize * 2)
 						end
@@ -1349,12 +1345,16 @@ function PassiveTreeViewClass:Draw(build, viewPort, inputEvents)
 				local pHasRadius = jewel and jewel.jewelRadiusIndex
 				local cHasRadius = cJewel and cJewel.jewelRadiusIndex
 				local sameJewel = compareJewelsEqual(jewel, cJewel)
+				if sameJewel and pHasRadius and cHasRadius then
+					-- Identical jewels can have different radii when only one spec has a Time-Lost radius upgrade
+					sameJewel = spec:GetJewelRadiusIndex(jewel) == self.compareSpec:GetJewelRadiusIndex(cJewel)
+				end
 				if pHasRadius then
 					local tint = (not self.compareSpec or sameJewel) and JEWEL_RADIUS_TINT_NEUTRAL or JEWEL_RADIUS_TINT_PRIMARY_ONLY
-					drawJewelRadius(jewel, scrX, scrY, tint)
+					drawJewelRadius(jewel, scrX, scrY, tint, spec)
 				end
 				if cHasRadius and not sameJewel then
-					drawJewelRadius(cJewel, scrX, scrY, JEWEL_RADIUS_TINT_COMPARE_ONLY)
+					drawJewelRadius(cJewel, scrX, scrY, JEWEL_RADIUS_TINT_COMPARE_ONLY, self.compareSpec)
 				end
 			end
 		end
@@ -1396,17 +1396,21 @@ function PassiveTreeViewClass:DrawAsset(data, x, y, scale, isHalf)
 		DrawImage(data.handle, x - width, y, width * 2, height * 2, 0, 1, 1, 0)
 	else
 		if data[2] then
-			DrawImage(data.handle, x - width, y - height, width * 2, height * 2, data[1], data[2], data[3], data[4])
+			DrawImage(data.handle, x - width, y - height, width * 2, height * 2, data[1], data[2], data[3], data[4], data[5] or 1)
 		else
 			DrawImage(data.handle, x - width, y - height, width * 2, height * 2, data[1])
 		end
 	end
 end
 
-function PassiveTreeViewClass:DrawImageRotated(handle, x, y, width, height, angle, ...)
+function PassiveTreeViewClass:DrawImageRotated(handle, x, y, width, height, angle, data)
 	if main.showAnimations == false then
 		-- Skip rotation and animation
-		DrawImage(handle, x - width / 2, y - height / 2, width, height, ...)
+		if data then
+			DrawImage(handle, x - width / 2, y - height / 2, width, height, unpack(data))
+		else
+			DrawImage(handle, x - width / 2, y - height / 2, width, height)
+		end
 		return
 	end
 
@@ -1425,54 +1429,80 @@ function PassiveTreeViewClass:DrawImageRotated(handle, x, y, width, height, angl
 	local x4 = x - hw * cosA - hh * sinA
 	local y4 = y - hw * sinA + hh * cosA
 
-	DrawImageQuad(handle, x1, y1, x2, y2, x3, y3, x4, y4, ...)
+	local lengthData = data and #data or 0
+	if lengthData == 0 then
+		DrawImageQuad(handle, x1, y1, x2, y2, x3, y3, x4, y4)
+	elseif lengthData == 1 then
+		-- stack idx only
+		DrawImageQuad(handle, x1, y1, x2, y2, x3, y3, x4, y4, data[1])
+	elseif lengthData == 4 or lengthData == 5 then
+		DrawImageQuad(handle, x1, y1, x2, y2, x3, y3, x4, y4,
+			-- top-left
+			data[1], data[2],
+			-- top-right
+			data[3], data[2],
+			-- bottom-right
+			data[3], data[4],
+			-- bottom-left
+			data[1], data[4],
+			-- stack idx
+			data[5] or 1
+		)
+	else
+		error("Invalid DrawImageRotated data length")
+	end
 end
 
+local function rotate(x, y, cx, cy, theta)
+	local translatedX = x - cx
+	local translatedY = y - cy
+
+	local cosTheta = math.cos(theta)
+	local sinTheta = math.sin(theta)
+	local rotatedX = translatedX * cosTheta - translatedY * sinTheta
+	local rotatedY = translatedX * sinTheta + translatedY * cosTheta
+
+	return rotatedX + cx, rotatedY + cy
+end
 function PassiveTreeViewClass:DrawQuadAndRotate(data, xTree, yTree, angleRad, treeToScreen)
 	local vertActive = {}
-		local xActive = xTree
-		local yActive = yTree
-		local widthActive = data.width
-		local heightActive = data.height
+	local xActive = xTree
+	local yActive = yTree
+	local widthActive = data.width
+	local heightActive = data.height
 
-		local function rotate(x, y, cx, cy, theta)
-			local translatedX = x - cx
-			local translatedY = y - cy
+	local x1, y1 = xActive - widthActive, yActive - heightActive
+	local x2, y2 = xActive + widthActive, yActive - heightActive
+	local x3, y3 = xActive + widthActive, yActive + heightActive
+	local x4, y4 = xActive - widthActive, yActive + heightActive
 
-			local cosTheta = math.cos(theta)
-			local sinTheta = math.sin(theta)
-			local rotatedX =  translatedX * cosTheta - translatedY * sinTheta
-			local rotatedY =  translatedX * sinTheta + translatedY * cosTheta
+	-- rotate the quad
+	x1, y1 = treeToScreen(rotate(x1, y1, xActive, yActive, angleRad))
+	x2, y2 = treeToScreen(rotate(x2, y2, xActive, yActive, angleRad))
+	x3, y3 = treeToScreen(rotate(x3, y3, xActive, yActive, angleRad))
+	x4, y4 = treeToScreen(rotate(x4, y4, xActive, yActive, angleRad))
 
-			return rotatedX + cx, rotatedY + cy
-		end
-
-		vertActive[1], vertActive[2] = xActive - widthActive, yActive - heightActive
-		vertActive[3], vertActive[4] = xActive + widthActive, yActive - heightActive
-		vertActive[5], vertActive[6] = xActive + widthActive, yActive + heightActive
-		vertActive[7], vertActive[8] = xActive - widthActive, yActive + heightActive
-
-		local lengthData = #data
-		if lengthData == 1 then
-			vertActive[9] = data[1] -- s1 (stack)
-		elseif lengthData == 4 then
-			vertActive[9], vertActive[10] = data[1], data[2] -- top-left
-			vertActive[11], vertActive[12] = data[3], data[2] -- top-right
-			vertActive[13], vertActive[14] = data[3], data[4] -- bottom-right
-			vertActive[15], vertActive[16] = data[1], data[4] -- bottom-left
-		else
-			for iData, vData in ipairs(data) do
-				vertActive[9 + (iData - 1)] = vData
-			end
-		end
-
-		-- rotate the quad
-		vertActive[1], vertActive[2] = treeToScreen(rotate(vertActive[1], vertActive[2], xActive, yActive, angleRad))
-		vertActive[3], vertActive[4] = treeToScreen(rotate(vertActive[3], vertActive[4], xActive, yActive, angleRad))
-		vertActive[5], vertActive[6] = treeToScreen(rotate(vertActive[5], vertActive[6], xActive, yActive, angleRad))
-		vertActive[7], vertActive[8] = treeToScreen(rotate(vertActive[7], vertActive[8], xActive, yActive, angleRad))
-
-		DrawImageQuad(data.handle, unpack(vertActive))
+	local lengthData = data and #data or 0
+	if lengthData == 0 then
+		DrawImageQuad(data.handle, x1, y1, x2, y2, x3, y3, x4, y4)
+	elseif lengthData == 1 then
+		DrawImageQuad(data.handle, x1, y1, x2, y2, x3, y3, x4, y4, data[1])
+	elseif lengthData == 4 or lengthData == 5 then
+		DrawImageQuad(data.handle, x1, y1, x2, y2, x3, y3, x4, y4,
+			-- top-left
+			data[1], data[2],
+			-- top-right
+			data[3], data[2],
+			-- bottom-right
+			data[3], data[4],
+			-- bottom-left
+			data[1], data[4],
+			-- stack idx
+			data[5] or 1
+		)
+	else
+		error("Invalid DrawQuadAndRotate data length")
+	end
 end
 
 -- Zoom the tree in or out
@@ -1613,7 +1643,7 @@ function PassiveTreeViewClass:AddNodeName(tooltip, node, build)
 	else
 		tooltip.tooltipHeader = tooltipMap[node.type] or "UNKNOWN"
 	end
-	if node.unlockConstraint then
+	if node.unlockConstraint and node.unlockConstraint.ascendancy then
 		tooltip.tooltipHeader = "ORACLE_" .. tooltip.tooltipHeader
 	end
 	local nodeName = node.dn
@@ -1865,11 +1895,42 @@ function PassiveTreeViewClass:AddNodeTooltip(tooltip, node, build, incSmallPassi
 	-- we only want to run the timeLost function on a node that can could be in a jewel socket radius of up to Large
 	-- essentially trying to avoid calling ProcessStats for a Normal/Notable node that can't possibly be affected
 	-- loops potentially every socket (24) until itemsTab is loaded or a jewel socket is hovered, then it will only loop the allocated sockets
+	-- Radius indexes to probe: Very Large (4) plus any Time-Lost upgrade tiers (e.g. Baryanic Leylines'
+	-- "Very Large +40%" at 16) that the current build actually has access to.
+	local radiusProbeIndexes = { 4 }
+	local timeLostRadiusUpgrade = build.calcsTab and build.calcsTab.mainEnv and build.calcsTab.mainEnv.modDB
+		and build.calcsTab.mainEnv.modDB:Sum("INC", nil, "NonUniqueTimeLostJewelRadius") or 0
+	if timeLostRadiusUpgrade > 0 and data.nonUniqueTimeLostJewelRadiusUpgrades then
+		for pct, map in pairs(data.nonUniqueTimeLostJewelRadiusUpgrades) do
+			if pct <= timeLostRadiusUpgrade then
+				for _, upgradedIndex in pairs(map) do
+					local seen = false
+					for _, existing in ipairs(radiusProbeIndexes) do
+						if existing == upgradedIndex then
+							seen = true
+							break
+						end
+					end
+					if not seen then
+						t_insert(radiusProbeIndexes, upgradedIndex)
+					end
+				end
+			end
+		end
+	end
 	local function isNodeInARadius(node)
 		local isInRadius = false
 		for id, socket in pairs(build.itemsTab.sockets) do
 			if build.itemsTab.activeSocketList and socket.inactive == false or socket.inactive == nil then
-				isInRadius = isInRadius or (build.spec.nodes[id] and build.spec.nodes[id].nodesInRadius and build.spec.nodes[id].nodesInRadius[4][node.id] ~= nil)
+				local socketNode = build.spec.nodes[id]
+				if socketNode and socketNode.nodesInRadius then
+					for _, radiusIndex in ipairs(radiusProbeIndexes) do
+						if socketNode.nodesInRadius[radiusIndex] and socketNode.nodesInRadius[radiusIndex][node.id] ~= nil then
+							isInRadius = true
+							break
+						end
+					end
+				end
 				if isInRadius then break end
 			end
 		end

@@ -19,7 +19,7 @@ end
 
 ---@class Build: ControlHost
 ---@field spec PassiveSpec added by TreeTab
----@field powerBuilderProgressCallback fun(progress: number)?
+---@field powerBuilderProgressCallback fun(progress: number, pathPower: boolean?)?
 ---@field powerBuilderCallback fun()?
 local buildMode = new("ControlHost"):ControlHost()
 
@@ -1820,25 +1820,14 @@ function buildMode:OpenSpectreLibrary(library)
 			assetData.handle = NewImageHandle()
 			assetData.handle:Load("Assets/" .. file, "CLAMP")
 			assetData.width, assetData.height = assetData.handle:ImageSize()
-			for name, info in pairs(fileInfo) do
-				local image = {
+			for name, positionData in pairs(fileInfo) do
+				local asset = {
 					found = assetData.width > 0,
 					handle = assetData.handle,
 					width = assetData.width,
 					height = assetData.height,
 				}
-				images[name] = image
-				-- {x, y, w, h}
-				if type(info) == "table" then
-					-- scale pixel values to [0, 1]
-					image[1] = info[1] / assetData.width
-					image[2] = info[2] / assetData.height
-					image[3] = (info[1] + info[3]) / assetData.width
-					image[4] = (info[2] + info[4]) / assetData.height
-					image[5] = info[5]
-				else
-					image[1] = info
-				end
+				images[name] = applyDDSCoords(asset, positionData, assetData.width, assetData.height)
 			end
 		end
 		return images
@@ -2512,12 +2501,6 @@ function buildMode:AddDisplayStatList(statList, actor, actorName)
 	end
 	if actor.output.EternalLifeWarning then
 		InsertIfNew(self.controls.warnings.lines, "You cannot pay Life costs of skills while You have Energy Shield and have Eternal Life allocated")
-	end
-	if actor.output.VixensTooMuchCastSpeedWarn then
-		InsertIfNew(self.controls.warnings.lines, "You may have too much cast speed or too little cooldown reduction to effectively use Vixen's Curse replacement")
-	end
-	if actor.output.VixenModeNoVixenGlovesWarn then
-		InsertIfNew(self.controls.warnings.lines, "Vixen's calculation mode for Doom Blast is selected but you do not have Vixen's Entrapment Embroidered Gloves equipped")
 	end
 end
 

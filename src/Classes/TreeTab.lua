@@ -18,6 +18,7 @@ local m_abs = math.abs
 local s_format = string.format
 local s_gsub = string.gsub
 local s_byte = string.byte
+local tradeHelpers = require("Classes.TradeHelpers")
 local dkjson = require "dkjson"
 
 -- Helper function to find toast index by content pattern
@@ -234,6 +235,7 @@ function TreeTabClass:TreeTab(build)
 			end
 		end
 	end)
+	self.controls.nodePowerMaxDepthSelect:SelByValue(5)
 	self.controls.nodePowerMaxDepthSelect.tooltipText = "Limit of Node distance to search (lower = faster)"
 
 	-- Control for setting max node depth by custom value
@@ -284,17 +286,18 @@ function TreeTabClass:TreeTab(build)
 	-- Progress callback from the CalcsTab power builder coroutine
 	self.powerBuilderToastActive = false
 	self.lastProgressToastUpdate = 0
-	self.build.powerBuilderProgressCallback = function(percent)
+	self.build.powerBuilderProgressCallback = function(percent, pathPower)
 		local now = GetTime()
 		if now - self.lastProgressToastUpdate < 100 then
 			return
 		end
 
-		local message = percent and string.format("Building Power Report... (%d%%)", percent) or "Building Power Report..."
+		local message = pathPower and "Building Report Paths" or "Building Power Report"
+		message = percent and string.format("%s... (%d%%)", message, percent) or message .. "..."
 
 		self.controls.powerReportList.label = message
 		self.lastProgressToastUpdate = now
-		local toastIndex = findToastIndex("^Building Power Report")
+		local toastIndex = findToastIndex("^Building .*Report")
 		if toastIndex then
 			main.toastMessages[toastIndex] = message
 		else
@@ -307,7 +310,7 @@ function TreeTabClass:TreeTab(build)
 		local powerStat = self.build.calcsTab.powerStat or data.powerStatList[1]
 		local report = self:BuildPowerReportList(powerStat)
 		self.controls.powerReportList:SetReport(powerStat, report)
-		local toastIndex = findToastIndex("^Building Power Report")
+		local toastIndex = findToastIndex("^Building .*Report")
 		if self.powerBuilderToastActive and toastIndex then
 			-- Remove the toast from the queue instead of triggering hide animation
 			-- This prevents issues when the toast is not currently displayed (queued behind another toast)
@@ -441,6 +444,7 @@ function TreeTabClass:Draw(viewPort, inputEvents)
 		self.jumpToNode = false
 	end
 	self.viewer.compareSpec = self.isComparing and self.specList[self.activeCompareSpec] or nil
+	self.build.calcsTab.pathPowerWanted = self.controls.powerReportList.shown
 	self.viewer:Draw(self.build, treeViewPort, inputEvents)
 
 	local newSpecList = self:GetSpecList()
@@ -847,7 +851,7 @@ function TreeTabClass:OpenExportPopup()
 	popup = main:OpenPopup(380, 100, "Export Tree", controls, "done", "edit")
 end
 
-function TreeTabClass:ModifyAttributePopup(hoverNode)
+function TreeTabClass:ModifyAttributePopup(hoverNode, allocMode)
 	local controls = { }
 	local spec = self.build.spec
 	local attributes = { "Strength", "Dexterity", "Intelligence" }
@@ -856,7 +860,10 @@ function TreeTabClass:ModifyAttributePopup(hoverNode)
 	controls.save = new("ButtonControl"):ButtonControl(nil, { -50, 65, 80, 20 }, "Allocate", function()
 		spec:SwitchAttributeNode(hoverNode.id, controls.attrSelect.selIndex)
 		spec.attributeIndex = controls.attrSelect.selIndex
+		local prevAllocMode = spec.allocMode
+		spec.allocMode = allocMode or prevAllocMode
 		spec:AllocNode(hoverNode, spec.tracePath and hoverNode == spec.tracePath[#spec.tracePath] and spec.tracePath)
+		spec.allocMode = prevAllocMode
 		spec:AddUndoState()
 		self.build.buildFlag = true
 		main:ClosePopup()
@@ -928,6 +935,10 @@ function TreeTabClass:SetPowerCalc(powerStat)
 	self.controls.powerReportList:SetReport(powerStat, nil)
 end
 
+function TreeTabClass:IsPowerReportNode(node)
+	return not node.ascendancyName and (node.type == "Normal" or node.type == "Keystone" or node.type == "Notable")
+end
+
 function TreeTabClass:BuildPowerReportList(currentStat)
 	local report = {}
 
@@ -960,7 +971,7 @@ function TreeTabClass:BuildPowerReportList(currentStat)
 	-- search all nodes, ignoring ascendancies, sockets, etc.
 	for nodeId, node in pairs(self.build.spec.nodes) do
 		local isAlloc = node.alloc or self.build.calcsTab.mainEnv.grantedPassives[nodeId]
-		if (node.type == "Normal" or node.type == "Keystone" or node.type == "Notable") and not node.ascendancyName then
+		if self:IsPowerReportNode(node) then
 			local pathDist
 			if isAlloc then
 				pathDist = #(node.depends or { }) == 0 and 1 or #node.depends
@@ -968,12 +979,11 @@ function TreeTabClass:BuildPowerReportList(currentStat)
 				pathDist = node.power.distance or #(node.path or {}) == 0 and 1 or #node.path
 			end
 			local nodePower = (node.power.singleStat or 0) * ((displayStat.pc or displayStat.mod) and 100 or 1)
-			local pathPower = (node.power.pathPower or 0) / pathDist * ((displayStat.pc or displayStat.mod) and 100 or 1)
+			local pathPower = not node.power.pathPowerPending and (node.power.pathPower or 0) / pathDist * ((displayStat.pc or displayStat.mod) and 100 or 1) or 0
 			local nodePowerStr = s_format("%"..displayStat.fmt, nodePower)
-			local pathPowerStr = s_format("%"..displayStat.fmt, pathPower)
+			local pathPowerStr = node.power.pathPowerPending and "..." or formatNumSep(s_format("%"..displayStat.fmt, pathPower))
 
 			nodePowerStr = formatNumSep(nodePowerStr)
-			pathPowerStr = formatNumSep(pathPowerStr)
 
 			if (nodePower > 0 and not displayStat.lowerIsBetter) or (nodePower < 0 and displayStat.lowerIsBetter) then
 				nodePowerStr = colorCodes.POSITIVE .. nodePowerStr
@@ -2012,22 +2022,17 @@ function TreeTabClass:FindTimelessJewel()
 		end
 
 		local search = {
-			query = {
-				status = {
-					option = "available"
-				},
-				stats = {
-					{
-						filters = seedTrades,
-						type = "count",
-						value = {
-							min = 1
-						}
+			status = {
+				option = "available"
+			},
+			stats = {
+				{
+					filters = seedTrades,
+					type = "count",
+					value = {
+						min = 1
 					}
 				}
-			},
-			sort = {
-				price = "asc"
 			}
 		}
 
@@ -2050,9 +2055,7 @@ function TreeTabClass:FindTimelessJewel()
 		-- if the league was not selected via dropdown, then default to the first league in the dropdown or "" if the leagues could not be read
 		self.timelessJewelLeagueSelect = self.timelessJewelLeagueSelect or (self.tradeLeaguesList and #self.tradeLeaguesList > 0 and self.tradeLeaguesList[1]) or ""
 
-		Copy("https://www.pathofexile.com/trade/search/"..(self.timelessJewelLeagueSelect).."/?q=" .. (s_gsub(dkjson.encode(search), "[^a-zA-Z0-9]", function(a)
-			return s_format("%%%02X", s_byte(a))
-		end)))
+		Copy("https://www.pathofexile.com/trade/search/" .. (self.timelessJewelLeagueSelect) .. "/" .. tradeHelpers.B64GzipEncode(dkjson.encode(search)))
 
 		controls.searchTradeButton.label = "Copy Next Trade URL"
 	end)
