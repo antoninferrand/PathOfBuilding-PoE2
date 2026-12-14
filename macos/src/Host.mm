@@ -1615,7 +1615,12 @@ void Host::pumpEvents() {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_QUIT) {
-            running = false;
+            // SDL sends this for both Cmd-Q and closing the last window.
+            // Save and Don't Save complete a deferred quit via Lua's Exit().
+            if (callMainObject("CanExit", true)) {
+                running = false;
+                return;
+            }
         } else if (event.type == SDL_EVENT_WINDOW_RESIZED) {
             updateLogicalPresentation();
         } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -1661,34 +1666,35 @@ void Host::pumpEvents() {
     }
 }
 
-void Host::callMainObject(const char* method) {
+bool Host::callMainObject(const char* method, bool readResult) {
+    const int top = lua_gettop(L);
+    bool result = false;
     lua_getfield(L, LUA_REGISTRYINDEX, kMainObject);
     if (!lua_istable(L, -1)) {
         lua_pop(L, 1);
-        return;
+        return false;
     }
     lua_getfield(L, -1, method);
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 2);
-        return;
+        return false;
     }
     lua_pushvalue(L, -2);
     try {
-        if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+        if (lua_pcall(L, 1, readResult ? 1 : 0, 0) != LUA_OK) {
             std::fprintf(stderr, "In '%s': %s\n", method, lua_tostring(L, -1));
-            lua_pop(L, 1);
+        } else if (readResult) {
+            result = lua_isboolean(L, -1) && lua_toboolean(L, -1);
         }
     } catch (const std::bad_alloc& e) {
         std::fprintf(stderr, "In '%s': std::bad_alloc (out of memory): %s\n", method, e.what());
-        lua_pop(L, 1);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "In '%s': std::exception: %s\n", method, e.what());
-        lua_pop(L, 1);
     } catch (...) {
         std::fprintf(stderr, "In '%s': unknown C++ exception\n", method);
-        lua_pop(L, 1);
     }
-    lua_pop(L, 1);
+    lua_settop(L, top);
+    return result;
 }
 
 void Host::callMainObjectKey(const char* method, const std::string& key, bool doubleClick) {

@@ -104,6 +104,10 @@ function launch:OnInit()
 end
 
 function launch:CanExit()
+	if self.isMacOS and self.promptMsg then
+		-- Dismiss the overlay before asking about unsaved changes.
+		return false
+	end
 	if self.main and self.main.CanExit and not self.promptMsg then
 		local errMsg, ret = PCall(self.main.CanExit, self.main)
 		if errMsg then

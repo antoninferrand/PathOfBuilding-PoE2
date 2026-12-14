@@ -81,7 +81,7 @@ private:
     // i.e. the display's pixel density combined with any UI scaling override.
     // 1.0 on a standard display, 2.0 on a typical Retina display.
     double displayScale() const;
-    void callMainObject(const char* method);
+    bool callMainObject(const char* method, bool readResult = false);
     void callMainObjectKey(const char* method, const std::string& key, bool doubleClick = false);
     void updateLogicalPresentation();
     void setSearchPaths();

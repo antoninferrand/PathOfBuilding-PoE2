@@ -1577,6 +1577,9 @@ You should create a backup copy of the build before proceeding.
 end
 
 function buildMode:OpenSavePopup(mode)
+	if main.popups[1] and main.popups[1].isSavePrompt then
+		return
+	end
 	local modeDesc = {
 		["LIST"] = "now?",
 		["EXIT"] = "before exiting?",
@@ -1602,7 +1605,7 @@ function buildMode:OpenSavePopup(mode)
 	controls.close = new("ButtonControl"):ButtonControl(nil, { 90, 70, 80, 20 }, "Cancel", function()
 		main:ClosePopup()
 	end)
-	main:OpenPopup(300, 100, "Save Changes", controls)
+	main:OpenPopup(300, 100, "Save Changes", controls).isSavePrompt = true
 end
 
 function buildMode:OpenSaveAsPopup()
