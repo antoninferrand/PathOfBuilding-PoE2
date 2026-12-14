@@ -84,6 +84,8 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
         run: |
           gh release upload "${TAG}" \
+            dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.dmg \
+            dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.dmg.sha256 \
             dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.zip \
             dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.zip.sha256 \
             --clobber

@@ -27,6 +27,7 @@ build/luajit/
 build/luajit-src/
 build/dependencies/
 dist/macos-arm64/
+dist/.DS_Store
 
 # GGPK Export
 src/Export/ggpk/metadata/

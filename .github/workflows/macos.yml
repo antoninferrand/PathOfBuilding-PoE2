@@ -57,9 +57,17 @@ jobs:
           test "${#versions[@]}" -eq 1
           cd dist/macos-arm64
           shasum -a 256 -c PathOfBuilding-PoE2-macos-arm64.zip.sha256
+          shasum -a 256 -c PathOfBuilding-PoE2-macos-arm64.dmg.sha256
+          mount_dir="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -mountpoint "${mount_dir}" PathOfBuilding-PoE2-macos-arm64.dmg
+          trap 'hdiutil detach "${mount_dir}"' EXIT
+          test "$(readlink "${mount_dir}/Applications")" = /Applications
+          codesign --verify --strict --deep "${mount_dir}/Path of Building (PoE2).app"
       - uses: actions/upload-artifact@v4
         with:
           name: PathOfBuilding-PoE2-macos-arm64
           path: |
+            dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.dmg
+            dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.dmg.sha256
             dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.zip
             dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.zip.sha256

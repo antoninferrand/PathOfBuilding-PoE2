@@ -10,12 +10,12 @@ app_dst="${dist_dir}/Path of Building (PoE2).app"
 "${repo_root}/tools/macos/fetch_fonts.sh"
 "${repo_root}/tools/macos/build_app.sh"
 
-# Keep the build-only WebP encoder out of the system Python and the app.
+# Keep the WebP and disk image tools out of the system Python and the app.
 webp_env="${repo_root}/build/dependencies/webp-env"
 if [ ! -x "${webp_env}/bin/python" ]; then
   python3 -m venv "${webp_env}"
 fi
-"${webp_env}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: Pillow==13.0.0
+"${webp_env}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: Pillow==13.0.0 dmgbuild==2.0.0
 
 mkdir -p "${dist_dir}"
 rm -rf "${app_dst}"
@@ -79,3 +79,7 @@ ditto -c -k --keepParent "${app_dst}" "${dist_dir}/${zip_name}"
 
 echo "${dist_dir}/${zip_name}"
 echo "${dist_dir}/${zip_name}.sha256"
+
+"${webp_env}/bin/python" "${repo_root}/tools/macos/build_dmg.py"
+dmg_name="${zip_name%.zip}.dmg"
+( cd "${dist_dir}" && shasum -a 256 "${dmg_name}" > "${dmg_name}.sha256" )

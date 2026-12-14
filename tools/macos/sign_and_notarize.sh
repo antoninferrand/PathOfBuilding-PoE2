@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Codesign (Developer ID + hardened runtime + LuaJIT entitlements), notarize,
-# and staple the packaged .app, then regenerate the distributable zip + sha256.
+# and staple the packaged .app, then produce the release ZIP, signed DMG and checksums.
 #
 # Expects the app already built, assembled and dylib-bundled by package_app.sh
 # at dist/macos-arm64/Path of Building (PoE2).app.
@@ -50,17 +50,14 @@ if [ -n "${NOTARY_KEY:-}" ]; then
   key_file="$(mktemp /tmp/notary_key.XXXXXX.p8)"
   printf '%s' "${NOTARY_KEY}" | base64 -D > "${key_file}"
   trap 'rm -f "${key_file}"' EXIT
-  xcrun notarytool submit "${submit_zip}" \
-    --key "${key_file}" --key-id "${NOTARY_KEY_ID}" --issuer "${NOTARY_ISSUER_ID}" \
-    --wait
+  auth=(--key "${key_file}" --key-id "${NOTARY_KEY_ID}" --issuer "${NOTARY_ISSUER_ID}")
 elif [ -n "${NOTARY_APPLE_ID:-}" ]; then
-  xcrun notarytool submit "${submit_zip}" \
-    --apple-id "${NOTARY_APPLE_ID}" --password "${NOTARY_PASSWORD}" --team-id "${NOTARY_TEAM_ID}" \
-    --wait
+  auth=(--apple-id "${NOTARY_APPLE_ID}" --password "${NOTARY_PASSWORD}" --team-id "${NOTARY_TEAM_ID}")
 else
   echo "No notarization credentials available" >&2
   exit 1
 fi
+xcrun notarytool submit "${submit_zip}" "${auth[@]}" --wait
 rm -f "${submit_zip}"
 
 # --- Staple + final distributable zip ----------------------------------------
@@ -70,3 +67,14 @@ spctl --assess --type execute --verbose "${app}"
 ditto -c -k --keepParent "${app}" "${dist_dir}/${zip_name}"
 ( cd "${dist_dir}" && shasum -a 256 "${zip_name}" > "${zip_name}.sha256" )
 echo "Signed, notarized and stapled: ${dist_dir}/${zip_name}"
+
+# Rebuild from the stapled app so both downloads contain the same bundle.
+dmg_name="${zip_name%.zip}.dmg"
+dmg="${dist_dir}/${dmg_name}"
+"${repo_root}/build/dependencies/webp-env/bin/python" "${repo_root}/tools/macos/build_dmg.py"
+codesign --force --timestamp -s "${identity}" "${dmg}"
+xcrun notarytool submit "${dmg}" "${auth[@]}" --wait
+xcrun stapler staple "${dmg}"
+xcrun stapler validate "${dmg}"
+codesign --verify --strict "${dmg}"
+( cd "${dist_dir}" && shasum -a 256 "${dmg_name}" > "${dmg_name}.sha256" )

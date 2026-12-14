@@ -96,9 +96,9 @@ To do this follow steps 1-5 the same and choose the other option for step 6.
 
 ## Native macOS release
 
-The `macos.yml` workflow builds an unsigned Apple Silicon ZIP for review. The
+The `macos.yml` workflow builds an Apple Silicon DMG and ZIP for review. The
 `macos-release.yml` workflow runs when a GitHub Release is published, checks out
-its tag, signs and notarizes the app, and adds the ZIP and SHA-256 file to that
+its tag, signs and notarizes the app and DMG, and adds both downloads and their SHA-256 checksums to that
 same release. Set the `MACOS_CERT_P12`, `MACOS_CERT_PASSWORD`, `MACOS_SIGN_IDENTITY`,
 `NOTARY_KEY`, `NOTARY_KEY_ID`, and `NOTARY_ISSUER_ID` repository secrets before
 publishing. The release job fails if signing or notarization cannot complete.

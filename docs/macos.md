@@ -12,7 +12,7 @@ Install Xcode Command Line Tools and these build tools:
 brew install cmake ninja pkgconf python
 ```
 
-Packaging needs Python 3.11 or newer. The script installs Pillow in an isolated environment under `build/dependencies/webp-env`. The app does not require Python or Pillow.
+Packaging needs Python 3.11 or newer. The script installs Pillow and dmgbuild in an isolated environment under `build/dependencies/webp-env`. The app does not require Python or Pillow.
 
 From the repository root, run:
 
@@ -25,11 +25,13 @@ The build scripts download pinned SDL3, zstd, and LuaJIT source releases into th
 
 ```text
 dist/macos-arm64/Path of Building (PoE2).app
+dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.dmg
+dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.dmg.sha256
 dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.zip
 dist/macos-arm64/PathOfBuilding-PoE2-macos-arm64.zip.sha256
 ```
 
-The ZIP is the distributable artifact. It contains the Lua application, fonts, and all non-system libraries. It must launch without Homebrew or the source checkout. The `macos.yml` workflow builds the same artifact on an Apple Silicon runner.
+The DMG and ZIP contain the same standalone app. It includes the Lua application, fonts, and all non-system libraries. It must launch without Homebrew or the source checkout. The `macos.yml` workflow builds both artifacts on an Apple Silicon runner.
 
 For a stable release package, set `POB_BRANCH=master` when running `package_app.sh`; the default is `dev`. The bundle-local manifest records that branch and `platform="macos-arm64"`. The root manifest and Windows runtime are left intact.
 
@@ -43,7 +45,13 @@ Before opening a build that uses an older or unversioned tree, open a copy in a 
 
 ## Install and update
 
-Unzip the release asset and move **Path of Building (PoE2).app** to Applications. Builds and settings are stored under `~/Library/Application Support/Path of Building (PoE2)/`, outside the app bundle. Replacing the app with a newer release keeps those files. The Check for Update button opens the project Releases page; macOS does not use the Windows `Update.exe` flow.
+1. Open the DMG and drag **Path of Building (PoE2)** onto the **Applications** shortcut.
+2. Eject the disk image in Finder.
+3. Launch the app from Applications.
+
+If you downloaded the ZIP, unzip it and move the app to Applications.
+
+Builds and settings are stored under `~/Library/Application Support/Path of Building (PoE2)/`, outside the app bundle. Replacing the app with a newer release keeps those files. The Check for Update button opens the project Releases page; macOS does not use the Windows `Update.exe` flow.
 
 Public releases should be signed and notarized by `macos-release.yml`. CI artifacts from pull requests are unsigned and intended for testing.
 
