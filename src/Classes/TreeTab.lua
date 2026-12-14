@@ -494,6 +494,20 @@ function TreeTabClass:GetSpecList()
 end
 
 function TreeTabClass:Load(xml, dbFileName)
+	-- Validate every spec before replacing the current tree, including legacy
+	-- builds where the Spec is the root of this section.
+	if launch.versionPlatform == "macos-arm64" then
+		local specs = xml.elem == "Spec" and { xml } or xml
+		for _, spec in ipairs(specs) do
+			if type(spec) == "table" and spec.elem == "Spec" and spec.attrib.treeVersion ~= latestTreeVersion then
+				local version = latestTreeVersion:gsub("_", ".")
+				main:OpenMessagePopup("Passive Tree Unavailable",
+					"This macOS app includes only passive tree "..version..".\n"..
+					"Open the build in an app with its original tree and convert all trees to "..version.." before importing.")
+				return true
+			end
+		end
+	end
 	self.specList = { }
 	if xml.elem == "Spec" then
 		-- Import single spec from old build
@@ -708,7 +722,10 @@ function TreeTabClass:OpenImportPopup()
 			return
 		end
 
-		-- 20230908. We always create a new Spec()
+		if not isValueInTable(treeVersionList, newTreeVersion_or_errMsg) then
+			controls.msg.label = "^1Passive tree version unavailable."
+			return
+		end
 		local newSpec = new("PassiveSpec"):PassiveSpec(self.build, newTreeVersion_or_errMsg)
 		newSpec.title = controls.name.buf
 		newSpec:DecodePoePlannerURL(treeLink, false)  --DecodePoePlannerURL was used above and URL proven correct.
@@ -722,8 +739,10 @@ function TreeTabClass:OpenImportPopup()
 	end
 
 	local function decodeTreeLink(treeLink, newTreeVersion)
-		-- newTreeVersion is passed in as an output of validateTreeVersion(). It will always be a valid tree version text string
-		-- 20230908. We always create a new Spec()
+		if not isValueInTable(treeVersionList, newTreeVersion) then
+			controls.msg.label = "^1Passive tree version unavailable."
+			return
+		end
 		local newSpec = new("PassiveSpec"):PassiveSpec(self.build, newTreeVersion)
 		newSpec.title = controls.name.buf
 		local errMsg = newSpec:DecodeURL(treeLink)
@@ -743,6 +762,9 @@ function TreeTabClass:OpenImportPopup()
 		-- Take the Major and Minor version numbers and confirm it is a valid tree version. The point release is also passed in but it is not used
 		-- Return: the passed in tree version as text or latestTreeVersion
 		if major and minor then
+			if launch.versionPlatform == "macos-arm64" then
+				return string.format("%d_%d", major, minor) .. (isRuthless and "_ruthless" or "")
+			end
 			--need leading 0 here
 			local newTreeVersionNum = tonumber(string.format("%d.%02d", major, minor))
 			if newTreeVersionNum >= treeVersions[defaultTreeVersion].num and newTreeVersionNum <= treeVersions[latestTreeVersion].num then

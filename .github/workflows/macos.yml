@@ -45,6 +45,11 @@ jobs:
           vtool -show-build "${exe}" | grep -q 'minos 13.0'
           test -f "${app}/Contents/Resources/src/Launch.lua"
           test -f "${app}/Contents/Resources/runtime/SimpleGraphic/Fonts/Bitstream Vera Sans Mono.tgf"
+          trees="${app}/Contents/Resources/src/TreeData"
+          latest="$(build/luajit/bin/luajit -e 'dofile("src/GameVersions.lua"); print(latestTreeVersion)')"
+          test -s "${trees}/${latest}/tree.lua"
+          versions=("${trees}"/[0-9]*_[0-9]*/)
+          test "${#versions[@]}" -eq 1
           cd dist/macos-arm64
           shasum -a 256 -c PathOfBuilding-PoE2-macos-arm64.zip.sha256
       - uses: actions/upload-artifact@v4

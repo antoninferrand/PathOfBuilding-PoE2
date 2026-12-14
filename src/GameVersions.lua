@@ -41,3 +41,9 @@ treeVersions = {
 		num = 1.0,
 	},
 }
+
+-- The macOS package ships only the current passive tree.
+if launch and launch.versionPlatform == "macos-arm64" then
+	treeVersionList = { latestTreeVersion }
+	defaultTreeVersion = latestTreeVersion
+end

@@ -151,7 +151,9 @@ function CompareEntryClass:LoadFromXML(xmlText)
 		end
 	end
 	for _, node in ipairs(deferredPassiveTrees) do
-		self.treeTab:Load(node, "CompareEntry")
+		if self.treeTab:Load(node, "CompareEntry") then
+			return true
+		end
 	end
 	for _, saver in pairs(self.savers) do
 		if saver.PostLoad then

@@ -15,8 +15,14 @@ rm -rf "${app_dst}"
 cp -R "${app_src}" "${app_dst}"
 
 resources="${app_dst}/Contents/Resources"
+# Follow the same version as the app when upstream adds a new passive tree.
+tree_version="$(cd "${repo_root}/src" && "${repo_root}/build/luajit/bin/luajit" -e 'dofile("GameVersions.lua"); print(latestTreeVersion)')"
+[[ "${tree_version}" =~ ^[0-9]+_[0-9]+$ ]]
+test -s "${repo_root}/src/TreeData/${tree_version}/tree.lua"
 mkdir -p "${resources}"
 rsync -a --delete \
+  --include "/TreeData/${tree_version}/" \
+  --exclude '/TreeData/[0-9]*_[0-9]*/' \
   --exclude 'Export' \
   --exclude 'Builds' \
   --exclude 'Settings.xml' \

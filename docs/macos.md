@@ -31,6 +31,12 @@ The ZIP is the distributable artifact. It contains the Lua application, fonts, a
 
 For a stable release package, set `POB_BRANCH=master` when running `package_app.sh`; the default is `dev`. The bundle-local manifest records that branch and `platform="macos-arm64"`. The root manifest and Windows runtime are left intact.
 
+## Passive tree compatibility
+
+The macOS package includes only the latest passive tree listed in `src/GameVersions.lua` (currently 1.0) and shared Legion assets. The source checkout retains historical trees.
+
+Before opening a build that uses an older or unversioned tree, open a copy in a full installation that supports both versions. Convert all trees to the current version, review the allocated points, and save the copy. The macOS package declines incompatible builds, including comparisons, and leaves the original files unchanged.
+
 ## Install and update
 
 Unzip the release asset and move **Path of Building (PoE2).app** to Applications. Builds and settings are stored under `~/Library/Application Support/Path of Building (PoE2)/`, outside the app bundle. Replacing the app with a newer release keeps those files. The Check for Update button opens the project Releases page; macOS does not use the Windows `Update.exe` flow.
@@ -38,6 +44,8 @@ Unzip the release asset and move **Path of Building (PoE2).app** to Applications
 Public releases should be signed and notarized by `macos-release.yml`. CI artifacts from pull requests are unsigned and intended for testing.
 
 ## Validation
+
+After packaging, run `python3 tests/macos/run.py` on a Mac with a graphical session. It tests a temporary copy with disposable profiles.
 
 Run the Lua tests through the existing `test.yml` workflow. Before releasing, test the **packaged** app on a Mac without Homebrew and on macOS 13:
 
