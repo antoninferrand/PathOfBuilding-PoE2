@@ -13,6 +13,7 @@ local damage = ""
 local armour = ""
 local ailmentThreshold = ""
 local poiseThreshold = ""
+local leechResistance = ""
 local minionLevel = ""
 for stats in dat("DefaultMonsterStats"):Rows() do
 	evasion = evasion .. stats.Evasion .. ", "
@@ -24,6 +25,7 @@ for stats in dat("DefaultMonsterStats"):Rows() do
 	armour = armour .. stats.Armour .. ", "
 	ailmentThreshold = ailmentThreshold .. stats.AilmentThreshold .. ", "
 	poiseThreshold = poiseThreshold .. stats.PoiseThreshold .. ", "
+	leechResistance = leechResistance .. stats.LeechResistance .. ", "
 end
 -- Table was incorrect is PoE 1 but seems to be correct for PoE 2. Keeping here just in case
 --for i = 1, 100 do
@@ -39,6 +41,7 @@ out:write('data.monsterAllyDamageTable = { '..allyDamage..'}\n')
 out:write('data.monsterArmourTable = { '..armour..'}\n')
 out:write('data.monsterAilmentThresholdTable = { '..ailmentThreshold..'}\n')
 out:write('data.monsterPoiseThresholdTable = { '..poiseThreshold..'}\n')
+out:write('data.monsterLeechResistanceTable = { '..leechResistance..'}\n')
 out:write('\n')
 
 out:write('-- From MinionGemLevelScaling.dat\n')
@@ -169,6 +172,15 @@ for row in dat("GoldRespecPrices"):Rows() do
 end
 out:write('}\n')
 
+out:write('-- From PassiveSkills.dat\n')
+for row in dat("PassiveSkills"):Rows() do
+	for k, stat in ipairs(row.Stats) do
+		if stat.Id == "oracle_hits_eventually_crit_with_critical_strike_multiplier_+%_final_per_failed_roll" then
+			out:write('data.inevitableCritDamageBonusPerReroll = ' .. row["Stat" .. k] .. '\n')
+		end
+	end
+end
+
 out:write('return data\n')
 out:close()
 
@@ -193,4 +205,13 @@ for row in dat("CharacterMeleeSkills"):Rows() do
 end
 utils.saveTableToFile("../Data/CharacterMeleeSkills.lua", characterMeleeSkills, "Default skill gem base item IDs keyed by main-hand and off-hand WieldableClasses item class IDs.")
 
+local verisiumCrafts = {}
+for row in dat("Expedition2VerisiumCrafts"):Rows() do
+	local sourceBase = row.OriginalBaseType.Name
+	if not verisiumCrafts[sourceBase] then
+		verisiumCrafts[sourceBase] = {}
+	end
+	table.insert(verisiumCrafts[sourceBase], { baseTypeId = row.NewBaseType.Id, name = row.NewBaseType.Name })
+end
+utils.saveTableToFile("../Data/VerisiumCrafts.lua", verisiumCrafts, "A list of possible base type transformations in runeforging/mastering.")
 print("Misc data exported.")
