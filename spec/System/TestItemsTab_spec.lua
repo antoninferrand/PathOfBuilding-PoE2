@@ -299,7 +299,7 @@ Implicits: 0
 			{ false, true, false, "Weapon 1 Swap" },
 		}) do
 			group.set1, group.set2 = case[1], case[2]
-			build.itemsTab.activeItemSet.useSecondWeaponSet = case[3]
+			build.itemsTab.activeItemSet.weaponSet = case[3] and 2 or 1
 			build.buildFlag = true
 			runCallback("OnFrame")
 			for _, slotOnly in ipairs({ false, true }) do
@@ -724,13 +724,19 @@ Ruby]])
 				itemSetService:NewItemSet("First Set")
 				itemSetService:NewItemSet("Set with Weapon Swap")
 
-				build.itemsTab.activeItemSet.useSecondWeaponSet = true
+				build.itemsTab.activeItemSet.weaponSet = 2
 
 				build.itemsTab:SetActiveItemSet(2)
-				assert.is_not.truthy(build.itemsTab.activeItemSet.useSecondWeaponSet)
+				assert.are.equals(1, build.itemsTab.activeItemSet.weaponSet)
 
 				build.itemsTab:SetActiveItemSet(3)
-				assert.is_true(build.itemsTab.activeItemSet.useSecondWeaponSet)
+				assert.are.equals(2, build.itemsTab.activeItemSet.weaponSet)
+			end)
+
+			it("Loads the legacy useSecondWeaponSet flag", function()
+				local xml = build:SaveDB("test"):gsub(' weaponSet="%d"', ' useSecondWeaponSet="true"')
+				loadBuildFromXML(xml)
+				assert.are.equals(2, build.itemsTab.activeItemSet.weaponSet)
 			end)
 
 			it("Preserves active slot flags when switching between item sets", function()
@@ -1365,12 +1371,19 @@ Ruby]])
 		end)
 
 		it("groups runes that share a named augment limit", function()
-			selectRune("Helmet Rune #1", "Legacy of Elevore")
-			selectRune("Body Armour Rune #1", "Legacy of Bramblejack")
+			selectRune("Helmet Rune #1", "Emergent Protection")
+			assert.are.equals("Emergent Protection", build.itemsTab.runeSlots["Helmet Rune #1"]:GetSelValue().name)
+			assert.are.equals(0, #build.controls.warnings.lines)
+
+			selectRune("Body Armour Rune #1", "Emergent Vigour")
+			assert.are.equals("Emergent Vigour", build.itemsTab.runeSlots["Body Armour Rune #1"]:GetSelValue().name)
 
 			local warnings = build.controls.warnings.lines
 			assert.is_not_nil(warnings)
-			assert.equal("You are exceeding augment limit with: Legacy of Bramblejack, Legacy of Elevore", warnings[1])
+			assert.equal("You are exceeding augment limit with: Emergent Protection, Emergent Vigour", warnings[1])
+
+			selectRune("Body Armour Rune #1", "None")
+			assert.are.equals(0, #build.controls.warnings.lines)
 		end)
 
 		it("does not group unrelated individually limited runes", function()
@@ -1379,5 +1392,40 @@ Ruby]])
 
 			assert.are.equals(0, #build.controls.warnings.lines)
 		end)
+	end)
+	it("keeps mod rolls on items with a rune after reloading the build", function()
+		build.itemsTab:CreateDisplayItemFromRaw([[
+Item Class: Gloves
+Rarity: Unique
+Doedre's Tenure
+Runemastered Stitched Gloves
+--------
+Sockets: S 
+--------
+Item Level: 66
+--------
+50% increased Glory generation (rune)
+--------
+19(25-15)% reduced Cast Speed
+100% increased Spell Damage
++11(10-15) to Intelligence
++26(20-30) to maximum Energy Shield
+]], true)
+		local item = build.itemsTab.displayItem
+		build.itemsTab:AddDisplayItem(true)
+		assert.is_true(#item.runeModLines > 0)
+		local xml = build:SaveDB("test")
+		local ranges = { }
+		for i, modLine in ipairs(item.explicitModLines) do
+			ranges[i] = modLine.range
+		end
+
+		loadBuildFromXML(xml)
+
+		local loaded = build.itemsTab.items[item.id]
+		assert.are.equal(#ranges, #loaded.explicitModLines)
+		for i, modLine in ipairs(loaded.explicitModLines) do
+			assert.are.equal(ranges[i], modLine.range, modLine.line)
+		end
 	end)
 end)
