@@ -826,7 +826,7 @@ function ImportTabClass:DownloadItems()
 	end)
 end
 
-function ImportTabClass:ImportQuestRewardConfig(questStats)
+function ImportTabClass:ImportQuestRewardConfig(questStats, hashes)
 	local configTab = self.build.configTab
 
 	-- Reduce a stat line to a numberless key + value (e.g. "+30 to [Spirit|Spirit]" -> "+# to spirit", 30)
@@ -837,7 +837,7 @@ function ImportTabClass:ImportQuestRewardConfig(questStats)
 
 	local statTotals = {}
 	local updated = false
-	for _, stat in ipairs(questStats) do
+	for _, stat in ipairs(questStats or {}) do
 		local key, value = statKey(stat)
 		if key == "# broken boss faces" then
 			if configTab.placeholder.configBossFaceBroken ~= value then
@@ -849,18 +849,31 @@ function ImportTabClass:ImportQuestRewardConfig(questStats)
 		end
 	end
 
+	-- 1.0 reports fixed campaign rewards in passives.hashes. Prefer the
+	-- identified +30 Spirit quest if quest_stats also includes its bonus.
+	local allocated = {}
+	for _, id in ipairs(hashes or {}) do
+		allocated[id] = true
+	end
+	local resolved = {}
+	for _, quest in ipairs(data.questRewards) do
+		if allocated[quest.PassiveSkillGraphId] then
+			resolved[quest.Info] = true
+		end
+	end
+	local spirit30 = resolved["Ignagduk"] and "Ignagduk" or "King In The Mists"
+
 	-- Stats shared by 3+ quests can't be split greedily (two +30 Spirit quests make 40/70 ambiguous),
 	-- so resolve those by exact total then zero their totals.
 	local disambiguation = {
 		["+# to spirit"] = {
-			[30] = { "King In The Mists" },
+			[30] = { spirit30 },
 			[40] = { "Lythara" },
 			[60] = { "King In The Mists", "Ignagduk" },
-			[70] = { "King In The Mists", "Lythara" },
+			[70] = { spirit30, "Lythara" },
 			[100] = { "King In The Mists", "Ignagduk", "Lythara" },
 		},
 	}
-	local resolved = {}
 	for stat, byTotal in pairs(disambiguation) do
 		local taken = byTotal[statTotals[stat] or 0]
 		if taken then
@@ -895,7 +908,7 @@ function ImportTabClass:ImportQuestRewardConfig(questStats)
 		if quest.useConfig == true then
 			local var = "quest" .. quest.Description .. quest.Area .. quest.Info
 			if quest.Stat then
-				local matches = resolved[quest.Info] or matchQuest(splitLine(quest.Stat))
+				local matches = matchQuest(splitLine(quest.Stat)) or resolved[quest.Info] == true
 				if configTab.input[var] ~= matches then
 					configTab.input[var] = matches
 					updated = true
@@ -993,7 +1006,7 @@ function ImportTabClass:ImportPassiveTreeAndJewels(charData)
 	end
 
 	self.build.spec:AddUndoState()
-	self:ImportQuestRewardConfig(charPassiveData.quest_stats)
+	self:ImportQuestRewardConfig(charPassiveData.quest_stats, charPassiveData.hashes)
 	if not self.lastLeague then
 		self.lastLeague = charSelectLeague and charSelectLeague:GetSelValueByKey("league")
 	end

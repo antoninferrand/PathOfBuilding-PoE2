@@ -279,6 +279,48 @@ describe("ImportTab quest reward import", function()
 		return build.configTab.input
 	end
 
+	it("imports fixed 1.0 campaign rewards from passive hashes without guessing choices", function()
+		build.importTab:ImportPassiveTreeAndJewels({
+			name = "Quest Test", class = "Ranger1", league = "Test", level = 80, jewels = {},
+			passives = {
+				hashes = { 34570, 46213, 17386, 49308, 14354, 49123, 48343, 55625, 22820, 52660, 61963, 64768 },
+				specialisations = {}, skill_overrides = {}, jewel_data = {},
+				quest_stats = { "62 [BrokenFace|Broken Boss Faces]" },
+			},
+		})
+		local input = build.configTab.input
+		for _, info in ipairs({ "Beira", "King In The Mists", "Candlemass", "Sisters of Garukhan Shrine",
+			"Ignagduk", "Blackjaw", "Molten Shrine", "Lythara" }) do
+			assert.is_true(input[(findQuest(info))])
+		end
+		assert.is_false(input[(findQuest("Silent Hall"))])
+		for _, info in ipairs({ "Medallion", "Venom Draught", "Tribal Medicine", "Goddess of Justice" }) do
+			assert.are.equals("None", input[(findQuest(info))])
+		end
+		assert.are.equals(62, build.configTab.placeholder.configBossFaceBroken)
+	end)
+
+	it("clears unclaimed fixed rewards on reimport even without quest_stats", function()
+		local input = build.configTab.input
+		build.importTab:ImportQuestRewardConfig(nil, { 9654, 14354 })
+		assert.is_true(input[(findQuest("Silent Hall"))])
+		assert.is_true(input[(findQuest("Ignagduk"))])
+		assert.is_false(input[(findQuest("King In The Mists"))])
+		build.importTab:ImportQuestRewardConfig({}, { 34570 })
+		assert.is_true(input[(findQuest("Beira"))])
+		assert.is_false(input[(findQuest("Silent Hall"))])
+		assert.is_false(input[(findQuest("Ignagduk"))])
+	end)
+
+	it("does not count the same reward twice when both hashes and totals are present", function()
+		build.importTab:ImportQuestRewardConfig({ "+30 to Spirit", "+10% to Cold Resistance" }, { 14354, 34570 })
+		local input = build.configTab.input
+		assert.is_true(input[(findQuest("Ignagduk"))])
+		assert.is_false(input[(findQuest("King In The Mists"))])
+		assert.is_true(input[(findQuest("Beira"))])
+		assert.are.equals("None", input[(findQuest("Tasalio's Test"))])
+	end)
+
 	it("decomposes 0.5 rolled-up totals across the contributing quests", function()
 		local input = importStats({
 			"+20 to maximum Life",

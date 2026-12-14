@@ -4,6 +4,7 @@ return {
 		["Description"] = "Act 1",
 		["Area"] = "Clearfell",
 		["Info"] = "Beira",
+		["PassiveSkillGraphId"] = 34570,
 		["Stat"] = "+10% to Cold Resistance",
 		["AreaLevel"] = 2,
 		["useConfig"] = true
@@ -23,6 +24,7 @@ return {
 		["Description"] = "Act 1",
 		["Area"] = "Freythorn",
 		["Info"] = "King In The Mists",
+		["PassiveSkillGraphId"] = 46213,
 		["Stat"] = "+30 to Spirit",
 		["AreaLevel"] = 11,
 		["useConfig"] = true
@@ -42,6 +44,7 @@ return {
 		["Description"] = "Act 1",
 		["Area"] = "Ogham Manor",
 		["Info"] = "Candlemass",
+		["PassiveSkillGraphId"] = 17386,
 		["Stat"] = "+20 to maximum Life",
 		["AreaLevel"] = 15,
 		["useConfig"] = true
@@ -83,6 +86,7 @@ return {
 		["Description"] = "Act 2",
 		["Area"] = "Spires of Deshar",
 		["Info"] = "Sisters of Garukhan Shrine",
+		["PassiveSkillGraphId"] = 49308,
 		["Stat"] = "+10% to Lightning Resistance",
 		["AreaLevel"] = 30,
 		["useConfig"] = true
@@ -102,6 +106,7 @@ return {
 		["Description"] = "Act 3",
 		["Area"] = "Azak Bog",
 		["Info"] = "Ignagduk",
+		["PassiveSkillGraphId"] = 14354,
 		["Stat"] = "+30 to Spirit",
 		["AreaLevel"] = 36,
 		["useConfig"] = true
@@ -124,6 +129,7 @@ return {
 		["Description"] = "Act 3",
 		["Area"] = "Jiquani's Machinarium",
 		["Info"] = "Blackjaw",
+		["PassiveSkillGraphId"] = 49123,
 		["Stat"] = "+10% to Fire Resistance",
 		["AreaLevel"] = 37,
 		["useConfig"] = true
@@ -153,6 +159,7 @@ return {
 		["Description"] = "Act 4",
 		["Area"] = "Eye of Hinekora",
 		["Info"] = "Silent Hall",
+		["PassiveSkillGraphId"] = 9654,
 		["Stat"] = "5% increased Maximum Mana",
 		["AreaLevel"] = 51,
 		["useConfig"] = true
@@ -252,6 +259,7 @@ return {
 		["Description"] = "Interlude 2",
 		["Area"] = "Khari Crossing",
 		["Info"] = "Molten Shrine",
+		["PassiveSkillGraphId"] = 48343,
 		["Stat"] = "5% increased maximum Life",
 		["AreaLevel"] = 61,
 		["useConfig"] = true
@@ -278,6 +286,7 @@ return {
 		["Description"] = "Interlude 3",
 		["Area"] = "Kriar Village",
 		["Info"] = "Lythara",
+		["PassiveSkillGraphId"] = 55625,
 		["Stat"] = "+40 to Spirit",
 		["AreaLevel"] = 61,
 		["useConfig"] = true
