@@ -163,7 +163,11 @@ function BuildListClass:DeleteBuild(build)
 	if build.folderName then
 		if NewFileSearch(build.fullFileName.."/*") or NewFileSearch(build.fullFileName.."/*", true) then
 			main:OpenConfirmPopup("Confirm Folder Delete", "The folder is not empty.\nAre you sure you want to delete folder:\n"..build.folderName.."\nThis cannot be undone.", "Delete", function()
-				RemoveDir(build.fullFileName, true)
+				local res, msg = RemoveDir(build.fullFileName, true)
+				if not res and msg then
+					main:OpenMessagePopup("Error", "Couldn't delete '"..build.fullFileName.."': "..msg)
+					return
+				end
 				self.listMode:BuildList()
 				self.selIndex = nil
 				self.selValue = nil

@@ -1615,6 +1615,16 @@ function main:StatColor(stat, base, limit)
 end
 
 function main:MoveFolder(name, srcPath, dstPath)
+	if launch.isMacOS then
+		-- Move the entire directory atomically. Never merge into a populated
+		-- destination or clean up the source after a partial move.
+		local res, msg = os.rename(srcPath..name, dstPath..name)
+		if not res then
+			self:OpenMessagePopup("Error", "Couldn't move '"..name.."' to '"..dstPath.."': "..msg)
+		end
+		return res, msg
+	end
+
 	-- Create destination folder
 	local res, msg = MakeDir(dstPath..name)
 	if not res then

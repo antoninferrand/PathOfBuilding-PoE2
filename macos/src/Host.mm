@@ -2325,8 +2325,25 @@ int Host::l_MakeDir(lua_State* L) {
 
 int Host::l_RemoveDir(lua_State* L) {
     std::error_code ec;
-    fs::remove_all(luaL_checkstring(L, 1), ec);
-    return 0;
+    const char* path = luaL_checkstring(L, 1);
+    if (lua_isboolean(L, 2) && lua_toboolean(L, 2)) {
+        if (!fs::is_directory(fs::symlink_status(path, ec))) {
+            if (!ec) {
+                ec = std::make_error_code(std::errc::not_a_directory);
+            }
+        } else {
+            fs::remove_all(path, ec);
+        }
+    } else if (::rmdir(path) != 0) {
+        ec = std::error_code(errno, std::generic_category());
+    }
+    if (ec) {
+        lua_pushnil(L);
+        pushString(L, ec.message());
+        return 2;
+    }
+    lua_pushboolean(L, true);
+    return 1;
 }
 
 namespace {
