@@ -8,6 +8,17 @@ local function test(self)
 	n = n + 1
 	if n == 5 then
 		m:SetMode("BUILD", false, "Tree test")
+	elseif n == 8 then
+		local count = 0
+		for _, asset in pairs(b.spec.tree.assets) do
+			if asset[1]:find("_orbit_", 1, true) then
+				assert(asset[1]:match("%.webp$") and asset.width > 0 and asset.height > 0, asset[1])
+				count = count + 1
+			end
+		end
+		assert(count > 0)
+		b.treeTab.viewer.zoomLevel = 12
+		b.treeTab.viewer.zoom = 1.2 ^ b.treeTab.viewer.zoomLevel
 	elseif n == 10 then
 		assert(#treeVersionList == 1 and treeVersionList[1] == latestTreeVersion)
 		assert(b.spec.treeVersion == latestTreeVersion and b.spec.tree == m.tree[latestTreeVersion])

@@ -9,8 +9,10 @@ The first native macOS target is Apple Silicon (`arm64`) with a macOS 13 deploym
 Install Xcode Command Line Tools and these build tools:
 
 ```sh
-brew install cmake ninja pkgconf
+brew install cmake ninja pkgconf python
 ```
+
+Packaging needs Python 3.11 or newer. The script installs Pillow in an isolated environment under `build/dependencies/webp-env`. The app does not require Python or Pillow.
 
 From the repository root, run:
 
@@ -34,6 +36,8 @@ For a stable release package, set `POB_BRANCH=master` when running `package_app.
 ## Passive tree compatibility
 
 The macOS package includes only the latest passive tree listed in `src/GameVersions.lua` (currently 1.0) and shared Legion assets. The source checkout retains historical trees.
+
+Packaging converts the current tree’s connector PNGs to lossless WebP, checks their premultiplied RGBA pixels and shares identical images. Only the staged copy of `tree.lua` changes. Existing lossy WebP icon sheets keep their original quality.
 
 Before opening a build that uses an older or unversioned tree, open a copy in a full installation that supports both versions. Convert all trees to the current version, review the allocated points, and save the copy. The macOS package declines incompatible builds, including comparisons, and leaves the original files unchanged.
 

@@ -10,6 +10,13 @@ app_dst="${dist_dir}/Path of Building (PoE2).app"
 "${repo_root}/tools/macos/fetch_fonts.sh"
 "${repo_root}/tools/macos/build_app.sh"
 
+# Keep the build-only WebP encoder out of the system Python and the app.
+webp_env="${repo_root}/build/dependencies/webp-env"
+if [ ! -x "${webp_env}/bin/python" ]; then
+  python3 -m venv "${webp_env}"
+fi
+"${webp_env}/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: Pillow==13.0.0
+
 mkdir -p "${dist_dir}"
 rm -rf "${app_dst}"
 cp -R "${app_src}" "${app_dst}"
@@ -29,6 +36,8 @@ rsync -a --delete \
   --exclude 'HeadlessWrapper.lua' \
   --exclude 'LaunchInstall.lua' \
   "${repo_root}/src/" "${resources}/src/"
+
+"${webp_env}/bin/python" "${repo_root}/tools/macos/pack_tree_images.py" "${app_dst}" "${tree_version}"
 
 mkdir -p "${resources}/runtime/SimpleGraphic/Fonts"
 rsync -a "${repo_root}/runtime/SimpleGraphic/Fonts/" "${resources}/runtime/SimpleGraphic/Fonts/"

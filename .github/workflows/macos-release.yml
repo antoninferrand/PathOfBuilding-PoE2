@@ -45,6 +45,9 @@ jobs:
           : "${NOTARY_KEY:?Missing notarization key}"
           : "${NOTARY_KEY_ID:?Missing notarization key ID}"
           : "${NOTARY_ISSUER_ID:?Missing notarization issuer ID}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
       - name: Install build dependencies
         run: brew install cmake ninja pkgconf
       - name: Package app

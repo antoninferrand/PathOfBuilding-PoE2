@@ -12,6 +12,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
       - name: Install build dependencies
         run: brew install cmake ninja pkgconf
       - name: Package Apple Silicon app
@@ -48,6 +51,8 @@ jobs:
           trees="${app}/Contents/Resources/src/TreeData"
           latest="$(build/luajit/bin/luajit -e 'dofile("src/GameVersions.lua"); print(latestTreeVersion)')"
           test -s "${trees}/${latest}/tree.lua"
+          test -z "$(find "${trees}/${latest}" -name '*_orbit_*.png' -print -quit)"
+          test -n "$(find "${trees}/${latest}" -name '*_orbit_*.webp' -print -quit)"
           versions=("${trees}"/[0-9]*_[0-9]*/)
           test "${#versions[@]}" -eq 1
           cd dist/macos-arm64
